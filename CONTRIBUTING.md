@@ -1,29 +1,28 @@
 # Contributing to xagent
 
-Thanks for helping improve `xagent`.
+Thanks for wanting to improve `xagent`! This repo intentionally stays **zero external Go dependencies** (Go stdlib only) and prioritizes safety, billing isolation, and crisp UX.
 
-## Development Setup
+## Quick Local Setup
 
-Requirements: Go 1.24+ (zero external module dependencies).
+1. Install Go 1.24+ (and optionally [Task](https://taskfile.dev), [golangci-lint](https://golangci-lint.run), and [everystate](https://github.com/mattzcarey/everystate)).
+2. Run the full verification gate:
 
 ```sh
-git clone https://github.com/atbe/xagent.git
-cd xagent
-go vet ./...
-CGO_ENABLED=1 go test -race -v ./...
-go build -o xagent .
+task check
 ```
 
-## Design Principles
+Or without `task`:
 
-1. **Zero external dependencies**: Keep `xagent` pure Go standard library so builds stay fast and auditable.
-2. **Subscription-first safety**: Default to `subscription` auth and strictly strip conflicting API-key environment variables so users are never surprised by unexpected API charges.
-3. **Never leak secrets**: Only log or return environment variable *names*, never values or tokens.
-4. **Universal `high` thinking cap**: Keep reasoning effort capped at `high` across all model families.
-5. **Atomic and idempotent**: Config edits and state persistence must back up before modifying and write via temp-file + rename.
+```sh
+gofmt -s -l .
+go vet ./...
+CGO_ENABLED=1 go test -race -count=1 -cover ./...
+```
 
-## Pull Requests
+## Guidelines
 
-- Create a topic branch from `main`.
-- Include unit tests for any new CLI flags, auth rules, parsers, or MCP host installers.
-- Verify `go vet ./...` and `CGO_ENABLED=1 go test -race ./...` pass before opening a PR.
+- **Keep dependencies at zero**: Use the Go standard library only.
+- **Prove bug fixes**: Add a regression test (and, for stateful/auth/sandbox invariants, check `specs/XAgent.tla` with `everystate`).
+- **Keep coverage >= 70%**: `task cover` checks race-enabled statement coverage automatically.
+- **Never log secret values**: Log env var names only (`stripped_env_vars`), never API keys or OAuth tokens.
+- **Format & lint cleanly**: `task fmt` and `task lint` must pass with 0 warnings.

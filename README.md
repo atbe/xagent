@@ -96,16 +96,27 @@ go install github.com/atbe/xagent@latest
 ### Verify everything works (including real subscription auth)
 
 ```sh
-xagent doctor --probe
+xagent init --probe
+```
+
+Or run setup and live verification separately:
+
+```sh
+xagent init             # creates starter config, registers MCP hosts, runs doctor
+xagent doctor --probe   # live poisoned-env test proving subscription auth wins
 ```
 
 `xagent doctor --probe` checks your installed CLIs, MCP registrations, and runs a tiny live prompt against each provider with dummy invalid API keys injected into the parent shell. Passing proves every provider actually used your logged-in subscription and stripped the API keys cleanly.
 
-Keeping `xagent` up to date later is one command:
+### Everyday UX conveniences
 
 ```sh
-xagent upgrade          # SHA-256 verified self-update from GitHub Releases
-xagent upgrade --check  # dry-run check only
+xagent update --check      # check for a newer GitHub Release (alias: upgrade)
+xagent update              # SHA-256 verified self-update with atomic binary swap
+xagent verify              # verify your installed binary SHA-256 against official checksums.txt
+xagent version --verbose   # show build metadata and your running binary's SHA-256 hash
+xagent config              # inspect active config path, auth mode, and model overrides
+xagent completion zsh      # shell completions for bash, zsh, or fish
 ```
 
 ---
@@ -276,6 +287,7 @@ Match the model tier to the problem instead of throwing a flagship model at a gr
 
 | CLI Command | MCP Tool | What it does |
 | --- | --- | --- |
+| `xagent init [--dry-run] [--probe]` | - | One-step onboarding: create starter config, register MCP hosts, run `doctor` |
 | `xagent doctor [--deep] [--probe]` | `delegate_doctor` | Check binaries, subscription vs. API-key auth, stripped env vars, MCP hosts, and run live probes |
 | `xagent models` | `delegate_models` | List the 3x3 model roster with pricing and routing tips |
 | `xagent run ...` | `delegate_run` | Run one subagent (`--model alt` or a specific model) |
@@ -284,7 +296,23 @@ Match the model tier to the problem instead of throwing a flagship model at a gr
 | `xagent list` / `show <run_id>` | `delegate_list` / `delegate_show` | Inspect recent runs, auth fields, attempts, diff stats, and output |
 | `xagent cleanup <run_id> \| --stale` | `delegate_cleanup` | Remove isolated git worktrees and crashed runs |
 | `xagent install-mcp [--dry-run]` | - | Register `xagent mcp` in Claude Code, Codex, Antigravity, and OpenCode |
-| `xagent upgrade [--check]` | - | Self-update from GitHub Releases with SHA-256 verification |
+| `xagent config [--init] [--json]` | - | Show or initialize `~/.config/xagent/config.json` |
+| `xagent update` / `upgrade [--check]` | - | Self-update from GitHub Releases with SHA-256 verification |
+| `xagent verify [--version vX.Y.Z]` | - | Verify running binary SHA-256 against official release `checksums.txt` |
+| `xagent version [--verbose] [--json]` | - | Show version, build metadata, and local binary SHA-256 hash |
+| `xagent completion <bash\|zsh\|fish>` | - | Generate shell completion scripts |
+
+---
+
+## Docs & Guides
+
+Want deeper details? Check the focused guides in [`docs/`](docs/README.md):
+
+- [Authentication & Billing Safety](docs/auth-and-billing.md)
+- [MCP Setup Guide](docs/mcp-setup.md)
+- [Configuration & UX Conveniences](docs/configuration.md)
+- [Architecture & Formal Verification](docs/architecture.md)
+- [Contributing](CONTRIBUTING.md) | [Security Policy](SECURITY.md) | [Changelog](CHANGELOG.md)
 
 ---
 
