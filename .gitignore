@@ -1,0 +1,6 @@
+/xagent
+*.test
+*.out
+coverage.txt
+dist/
+.DS_Store
