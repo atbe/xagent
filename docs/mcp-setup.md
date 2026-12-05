@@ -1,7 +1,7 @@
 # MCP Setup Guide
 
-`xagent` exposes 8 tools over stdio MCP (`xagent mcp`):
-`delegate_doctor`, `delegate_models`, `delegate_run`, `delegate_fanout`, `delegate_resume`, `delegate_list`, `delegate_show`, and `delegate_cleanup`.
+`xagent` exposes 9 tools over stdio MCP (`xagent mcp`):
+`delegate_doctor`, `delegate_models`, `delegate_run`, `delegate_fanout`, `delegate_resume`, `delegate_list`, `delegate_show`, `delegate_stats`, and `delegate_cleanup`.
 
 ## One-Step Onboarding
 
