@@ -91,6 +91,14 @@ OS="$(detect_os)"
 ARCH="$(detect_arch)"
 
 if [ -z "$VERSION" ]; then
+  EFFECTIVE_URL="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
+  case "$EFFECTIVE_URL" in
+    */releases/tag/*)
+      VERSION="${EFFECTIVE_URL##*/releases/tag/}"
+      ;;
+  esac
+fi
+if [ -z "$VERSION" ]; then
   VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
     | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
 fi
