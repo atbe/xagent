@@ -48,6 +48,18 @@ Any user-supplied model config still enforces the universal `high` reasoning-eff
 | `XAGENT_CALLER_CLI` | Caller CLI hint (`claude`, `codex`, `agy`, `opencode`) | *(auto-detected)* |
 | `XAGENT_CALLER_FAMILY` | Caller family (`anthropic`, `openai`, `google`) | *(inferred from CLI)* |
 
+## Local Delegation Stats & Shareable Scorecard
+
+All delegation metrics stay 100% local under `~/.local/state/xagent/runs/` (zero telemetry, zero external calls):
+
+```sh
+xagent stats                     # full local dashboard (families, models, collab matrix, p50/p90/max, 14d sparkline)
+xagent stats --since 7d          # filter by 24h, 7d, 30d, 90d, all, or YYYY-MM-DD
+xagent stats --share             # compact, zero-PII screenshot-ready scorecard
+xagent stats --svg scorecard.svg # export a dark-mode SVG scorecard for Slack/X/PRs
+xagent stats --json              # machine-readable JSON (same payload as MCP delegate_stats)
+```
+
 ## Self-Update & Binary Hash Verification
 
 Check your version and the SHA-256 hash of your installed executable:

@@ -2,6 +2,12 @@
 
 All notable changes to `xagent` are documented here.
 
+## v0.3.0
+
+- **Local analytics & shareable scorecards (`xagent stats` & MCP `delegate_stats`)**: 100% local analytics aggregated from `~/.local/state/xagent/runs/` (total runs, pass rate, streaks, subscription share, API keys stripped, p50/p90/max latency, target families, top models, cross-family collaboration matrix, 14-day activity sparkline), with `--since`, `--share` (screenshot-ready zero-PII terminal card), `--svg <path>` (exportable dark-mode SVG scorecard), and `--json`.
+- **Enriched local run telemetry**: `RunRecord` now also persists `tier`, `prompt_bytes`, `output_bytes`, `is_fanout`, and `is_resume` (backward-compatible with existing run histories).
+- **Human-facing README walkthrough visual**: Replaced the generic Mermaid box diagram with custom light/dark SVG walkthrough illustrations (`assets/how-it-works-{dark,light}.svg`).
+
 ## v0.2.0
 
 - **Source layout**: Moved implementation and tests into `internal/xagent/` with a thin root `main.go` (preserving `go install github.com/atbe/xagent@latest` and adding automatic `runtime/debug.ReadBuildInfo()` version detection).

@@ -90,6 +90,9 @@ xagent doctor --probe   # live poisoned-env test proving subscription auth wins
 ### Everyday UX conveniences
 
 ```sh
+xagent stats               # local cross-agent collaboration stats & bar charts
+xagent stats --share       # zero-PII screenshot-ready scorecard (--since 7d)
+xagent stats --svg card.svg # export a dark-mode SVG scorecard to share anywhere
 xagent update --check      # check for a newer GitHub Release (alias: upgrade)
 xagent update              # SHA-256 verified self-update with atomic binary swap
 xagent verify              # verify your installed binary SHA-256 against official checksums.txt
@@ -273,6 +276,7 @@ Match the model tier to the problem instead of throwing a flagship model at a gr
 | `xagent fanout ...` | `delegate_fanout` | Run a prompt in parallel across `--alt-all` or a custom list |
 | `xagent resume <run_id> ...` | `delegate_resume` | Continue a previous run using its saved backend session |
 | `xagent list` / `show <run_id>` | `delegate_list` / `delegate_show` | Inspect recent runs, auth fields, attempts, diff stats, and output |
+| `xagent stats [--since 7d] [--share] [--svg]` | `delegate_stats` | Local cross-agent collaboration stats, p50/p90/max latency, and shareable scorecard |
 | `xagent cleanup <run_id> \| --stale` | `delegate_cleanup` | Remove isolated git worktrees and crashed runs |
 | `xagent install-mcp [--dry-run]` | - | Register `xagent mcp` in Claude Code, Codex, Antigravity, and OpenCode |
 | `xagent config [--init] [--json]` | - | Show or initialize `~/.config/xagent/config.json` |
