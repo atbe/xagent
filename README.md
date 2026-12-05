@@ -42,34 +42,13 @@ Once registered, just talk to your active agent naturally:
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph Hosts["Your Active Coding Agent"]
-        CC["Claude Code"]
-        CX["Codex CLI"]
-        AG["Antigravity (agy)"]
-        OC["OpenCode"]
-    end
-
-    XA["xagent (CLI & stdio MCP)
-    Routes to alt families | Strips API keys
-    Caps effort at high | Retries & worktrees"]
-
-    subgraph Backends["Logged-in Subscriptions"]
-        B1["Anthropic via claude"]
-        B2["OpenAI via codex"]
-        B3["Google via agy"]
-    end
-
-    CC --> XA
-    CX --> XA
-    AG --> XA
-    OC --> XA
-
-    XA --> B1
-    XA --> B2
-    XA --> B3
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/how-it-works-light.svg" />
+    <img alt="Example walkthrough of xagent routing a Claude Code prompt to Codex and Antigravity while stripping shell API keys so flat-rate subscriptions return independent reviews" src="assets/how-it-works-dark.svg" width="880" />
+  </picture>
+</p>
 
 ---
 
