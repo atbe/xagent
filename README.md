@@ -1,23 +1,61 @@
-# xagent
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg" />
+    <img alt="xagent: cross-model subagent delegation" src="assets/banner-dark.svg" width="840" />
+  </picture>
+</p>
 
-Delegate subagents across Anthropic, OpenAI, and Google model families using your existing logged-in CLI accounts (`claude`, `codex`, and `agy`), with zero extra API keys required and first-class MCP integration for **Claude Code**, **Codex CLI**, **Antigravity (`agy`)**, and **OpenCode**.
+<p align="center">
+  <a href="https://github.com/atbe/xagent/actions/workflows/ci.yml"><img src="https://github.com/atbe/xagent/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/atbe/xagent/releases"><img src="https://img.shields.io/github/v/release/atbe/xagent?color=0ea5e9" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981" alt="MIT License" /></a>
+  <a href="specs/XAgent.tla"><img src="https://img.shields.io/badge/TLA%2B-everystate%20verified-f59e0b" alt="TLA+ Verified" /></a>
+</p>
 
-Single static Go binary. Zero external dependencies. Subscription-first by default so you never trigger unexpected API billing.
+**`xagent`** is a single-binary CLI and MCP server that lets your coding agent call subagents from *different* model families (`claude`, `codex`, and `agy`) using the flat-rate CLI subscriptions already logged in on your machine. Works seamlessly with **Claude Code**, **Codex CLI**, **Antigravity (`agy`)**, and **OpenCode**.
 
-## Architecture
+Zero external dependencies. Subscription-first by default so you never accidentally burn pay-per-token API credits.
+
+---
+
+## Why do this?
+
+Asking the same model family to review its own code is like grading your own exam: it shares the exact same blind spots, habits, and rationalizations.
+
+When you bring in a different model family, something fun happens:
+- **Real adversarial reviews**: A Claude diff reviewed by GPT-6.2 and Gemini 4 catches race conditions, silent edge cases, and questionable assumptions that a self-review happily waves through.
+- **Play to each model's strengths**: Keep your favorite daily driver as your main orchestrator, send narrow retrieval chores to a fast `simple` model, and call in a `flagship` sibling from another lab when you hit a gnarly systems or security trade-off.
+- **Use what you already pay for**: Many developers already have Claude, ChatGPT/Codex, and Antigravity subscriptions logged in on the same laptop. `xagent` wires them together over MCP in 30 seconds without asking you to mint and fund three separate API keys.
+
+### What it looks like in practice
+
+Once registered, just talk to your active agent naturally:
+
+> *"Have Codex and Gemini review my staged diff in read-only mode and try to break it."*
+>
+> *"Delegate an isolated worktree fix for this flaky test to Claude Opus, then run the suite before merging."*
+>
+> *"Fan out this architecture proposal to the other two model families and steelman every objection."*
+
+---
+
+## How it works
 
 ```mermaid
 flowchart LR
-    subgraph Hosts["MCP / CLI Hosts"]
-        CC["Claude Code (claude)"]
-        CX["Codex CLI (codex)"]
+    subgraph Hosts["Your Active Coding Agent"]
+        CC["Claude Code"]
+        CX["Codex CLI"]
         AG["Antigravity (agy)"]
-        OC["OpenCode (opencode)"]
+        OC["OpenCode"]
     end
 
-    XA["xagent (CLI & stdio MCP server)<br/>- Alternative-family routing<br/>- Subscription env isolation<br/>- Universal high effort cap<br/>- Retries, fallback & worktrees"]
+    XA["xagent (CLI & stdio MCP)
+    Routes to alt families | Strips API keys
+    Caps effort at high | Retries & worktrees"]
 
-    subgraph Backends["Logged-in CLI Backends"]
+    subgraph Backends["Logged-in Subscriptions"]
         B1["Anthropic via claude"]
         B2["OpenAI via codex"]
         B3["Google via agy"]
@@ -33,70 +71,72 @@ flowchart LR
     XA --> B3
 ```
 
-> **Why is OpenCode an MCP host rather than a 4th delegation backend?**
-> OpenCode routes across Anthropic, OpenAI, and Google providers rather than representing its own distinct model family. Registering `xagent` as an OpenCode MCP server lets OpenCode delegate directly to your logged-in `claude`, `codex`, and `agy` subscriptions without redundant indirection.
+---
 
-## Install
+## Install (30 seconds)
 
-### Option 1: One-line installer (macOS / Linux, SHA-256 verified)
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/atbe/xagent/main/install.sh | sh
-```
-
-Install and automatically register `xagent` MCP in all detected CLIs in one step:
+### One-line installer (macOS / Linux, SHA-256 verified)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/atbe/xagent/main/install.sh | sh -s -- --install-mcp
 ```
 
-Set `XAGENT_INSTALL_DIR` to change the install path (defaults to `~/.local/bin`).
+Prefer to install the binary first without touching any CLI configs?
 
-### Option 2: Go install
+```sh
+curl -fsSL https://raw.githubusercontent.com/atbe/xagent/main/install.sh | sh
+```
+
+### Or install with Go
 
 ```sh
 go install github.com/atbe/xagent@latest
 ```
 
-### Option 3: Build from source
+### Verify everything works (including real subscription auth)
 
 ```sh
-git clone https://github.com/atbe/xagent.git
-cd xagent
-go build -o ~/.local/bin/xagent .
+xagent init --probe
 ```
 
-## Quick Start
+Or run setup and live verification separately:
 
-1. Log in to whichever provider CLIs you want to delegate to:
-   - Anthropic: `claude auth login`
-   - OpenAI: `codex login`
-   - Google: `agy`
-2. Register the `xagent` MCP server across your installed CLIs:
-   ```sh
-   xagent install-mcp
-   ```
-3. Verify binaries, MCP registration, and live subscription auth (even with API keys in your shell):
-   ```sh
-   xagent doctor --probe
-   ```
+```sh
+xagent init             # creates starter config, registers MCP hosts, runs doctor
+xagent doctor --probe   # live poisoned-env test proving subscription auth wins
+```
+
+`xagent doctor --probe` checks your installed CLIs, MCP registrations, and runs a tiny live prompt against each provider with dummy invalid API keys injected into the parent shell. Passing proves every provider actually used your logged-in subscription and stripped the API keys cleanly.
+
+### Everyday UX conveniences
+
+```sh
+xagent update --check      # check for a newer GitHub Release (alias: upgrade)
+xagent update              # SHA-256 verified self-update with atomic binary swap
+xagent verify              # verify your installed binary SHA-256 against official checksums.txt
+xagent version --verbose   # show build metadata and your running binary's SHA-256 hash
+xagent config              # inspect active config path, auth mode, and model overrides
+xagent completion zsh      # shell completions for bash, zsh, or fish
+```
+
+---
 
 ## Seamless Setup for All 4 CLIs
 
 ### Automatic setup (recommended)
 
 ```sh
-# Auto-detect installed CLIs and register idempotently (backs up configs before editing)
+# Auto-detect installed CLIs and register idempotently (creates .bak backups first)
 xagent install-mcp
 
-# Or target specific hosts explicitly
+# Or pick specific hosts explicitly
 xagent install-mcp --targets=claude,codex,agy,opencode
 
-# Preview every planned command/file change without writing
+# Preview every planned edit without writing anything
 xagent install-mcp --targets=claude,codex,agy,opencode --dry-run
 ```
 
-`xagent install-mcp` uses atomic temp-file + rename writes, creates `.bak` backups before editing existing config files, and configures safe timeouts for long-running subagents (660s for Codex and OpenCode).
+`xagent install-mcp` uses atomic temp-file + rename writes, creates `.bak` backups before editing existing config files, and sets generous timeouts (`660s`) so deep multi-file subagents do not get cut off mid-thought.
 
 ### Manual setup snippets
 
@@ -122,7 +162,7 @@ codex mcp add xagent \
   -- ~/.local/bin/xagent mcp
 ```
 
-Then add timeout and non-interactive approval settings under `[mcp_servers.xagent]` in `~/.codex/config.toml`:
+Then add timeout and approval settings under `[mcp_servers.xagent]` in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.xagent]
@@ -173,13 +213,13 @@ agy mcp add \
 }
 ```
 
-Because OpenCode can run models from any family, pass `caller_family` (e.g., `"anthropic"`, `"openai"`, or `"google"`) when calling `delegate_run` or `delegate_fanout` with `model: "alt"` or `alt_all: true`.
+Because OpenCode can run models from any family, pass `caller_family` (`"anthropic"`, `"openai"`, or `"google"`) when calling `delegate_run` or `delegate_fanout` with `model: "alt"` or `alt_all: true`.
 
 </details>
 
-### Teaching your agent to use `xagent` (`CLAUDE.md` / `AGENTS.md`)
+### Teach your agent to reach for `xagent`
 
-Drop this short rule into your global `CLAUDE.md`, `AGENTS.md`, or OpenCode instructions:
+Drop this short snippet into your global `CLAUDE.md`, `AGENTS.md`, or OpenCode instructions:
 
 ```markdown
 - When asked for a second opinion, adversarial review, or cross-model delegation, use the `xagent` MCP tools (`delegate_run`, `delegate_fanout`, `delegate_resume`) or the `xagent` CLI.
@@ -189,145 +229,117 @@ Drop this short rule into your global `CLAUDE.md`, `AGENTS.md`, or OpenCode inst
 - Use `mode: "read"` by default; use `mode: "write"` with `worktree: true` for isolated edits and verify `git_diff_stat` plus tests before merging.
 ```
 
-## Subscription vs API Key Auth (No Accidental Billing)
+---
 
-Many developers keep `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GEMINI_API_KEY` exported in their shell for SDKs and test scripts. Without isolation, coding CLIs can silently pick up those variables and bill your API account instead of your flat-rate CLI subscription.
+## Subscriptions vs. API Keys (Zero Accidental Billing)
 
-`xagent` solves this by supporting **both** subscriptions and API keys while **defaulting strictly to `subscription` mode**:
+Many developers keep `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GEMINI_API_KEY` exported in their shell for SDKs and tests. Normally, coding CLIs silently pick up those variables and bill your API card instead of your flat-rate subscription.
 
-| Mode (`--auth` / `auth_mode`) | Behavior |
+`xagent` supports **both** subscriptions and API keys, while **defaulting strictly to `subscription` mode**:
+
+| Mode (`--auth` / `auth_mode`) | What happens |
 | --- | --- |
-| `subscription` **(default)** | Verifies a real CLI subscription login, **strips conflicting API-key and provider-override env vars** from the child process, and fails fast with an actionable login command if no subscription login exists. Never silently falls back to API billing. |
-| `api-key` | Uses your provider API key env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` / `CODEX_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`). Fails fast if the required key is missing. |
-| `auto` | Strictly prefers `subscription` whenever a valid subscription login is present (still stripping API keys so subscription wins). Uses `api-key` only when no subscription login exists for that provider. |
+| `subscription` *(default)* | Verifies a real CLI subscription login, **strips conflicting API-key and base-URL env vars** from child processes, and fails fast with a login command if you are not signed in. Never silently falls back to API billing. |
+| `api-key` | Uses your provider API key env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` / `CODEX_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`). Fails fast if the key is missing. |
+| `auto` | Strictly prefers `subscription` whenever logged in (still stripping API keys so subscription wins). Uses `api-key` only when no subscription login exists for that provider. |
 
-### Exact env vars stripped under `subscription` mode
+### Exact env vars stripped in `subscription` mode
 
 - **Claude (`claude`)**: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`
-- **Codex (`codex`)**: `OPENAI_API_KEY`, `CODEX_API_KEY`, `OPENAI_BASE_URL` (and passes `-c model_provider="openai"` so custom `config.toml` providers cannot hijack subscription auth)
+- **Codex (`codex`)**: `OPENAI_API_KEY`, `CODEX_API_KEY`, `OPENAI_BASE_URL` (plus forces `-c model_provider="openai"` so custom `config.toml` providers cannot hijack subscription auth)
 - **Antigravity (`agy`)**: `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_GENAI_USE_VERTEXAI`
 
-### Configuring auth mode
+Override auth globally (`XAGENT_AUTH_MODE`), per provider (`XAGENT_CLAUDE_AUTH`, `XAGENT_CODEX_AUTH`, `XAGENT_AGY_AUTH`), per call (`--auth` / `auth_mode`), or in `~/.config/xagent/config.json`.
 
-Precedence (highest to lowest):
-1. CLI flag `--auth <mode>` or MCP parameter `auth_mode`
-2. Per-provider env var: `XAGENT_CLAUDE_AUTH` / `XAGENT_ANTHROPIC_AUTH`, `XAGENT_CODEX_AUTH` / `XAGENT_OPENAI_AUTH`, `XAGENT_AGY_AUTH` / `XAGENT_GOOGLE_AUTH`
-3. Global env var: `XAGENT_AUTH_MODE`
-4. Optional config file `~/.config/xagent/config.json` (`"auth_mode"`)
-5. Default: `subscription`
+Every `xagent run --json` and `delegate_run` response reports `auth_mode_requested`, `auth_source_used`, and `stripped_env_vars` (names only, never values) so subscription usage is auditable on every call.
 
-### Verifying subscription usage with 100% confidence
+---
 
-Every `xagent run --json` and `delegate_run` response includes auditable auth fields (env var **names only**, never values):
+## Model Tiers & Cost Intuition
 
-```json
-{
-  "auth_mode_requested": "subscription",
-  "auth_source_used": "subscription",
-  "stripped_env_vars": ["ANTHROPIC_API_KEY"]
-}
-```
+Match the model tier to the problem instead of throwing a flagship model at a grep task. Run `xagent models` anytime to see the full roster.
 
-Run a live behavioral proof across all three providers at any time:
-
-```sh
-ANTHROPIC_API_KEY=sk-ant-invalid OPENAI_API_KEY=sk-invalid GEMINI_API_KEY=invalid \
-  xagent doctor --probe
-```
-
-`--probe` sends a minimal read-only prompt to each provider under your active auth mode (injecting dummy invalid API keys if none are set), proves the keys were stripped from each child process, and confirms every provider succeeded via its real subscription.
-
-## Model Routing & Cost Tiers
-
-Match model tier to task complexity. Run `xagent models` to inspect the full roster.
-
-| Tier | Anthropic (`claude`) | OpenAI (`codex`) | Google (`agy`) | Best For |
+| Tier | Anthropic (`claude`) | OpenAI (`codex`) | Google (`agy`) | Reach for this when... |
 | --- | --- | --- | --- | --- |
-| **`flagship`** | `claude-fable-5.2` ($8 / $40) | `gpt-6.2-astra` (~$8 / $40) | `gemini-4-carbon` ($4 / $20) | Deep architectural trade-offs, adversarial security audits, hard math/systems reasoning |
-| **`balanced`** *(default)* | `claude-opus-5.5` ($4 / $20) | `gpt-6.2-sol` (~$2 / $10) | `gemini-4-neon` ($3 / $15) | Daily coding, PR reviews, multi-file refactors, default cross-family second opinions |
-| **`simple`** | `claude-haiku-5.5` ($0.10 / $0.50) | `gpt-6-luna` (~$0.10-$0.20 / $0.50-$0.75) | `gemini-4-hydrogen` ($1.50 / $7.50) | Tightly scoped retrieval, log/diff extraction, symbol inventories, narrow well-specified edits |
+| **`flagship`** | `claude-fable-5.2` ($8 / $40) | `gpt-6.2-astra` (~$8 / $40) | `gemini-4-carbon` ($4 / $20) | Hard architectural trade-offs, adversarial security audits, tricky concurrency or math |
+| **`balanced`** *(default)* | `claude-opus-5.5` ($4 / $20) | `gpt-6.2-sol` (~$2 / $10) | `gemini-4-neon` ($3 / $15) | Everyday PR reviews, multi-file refactors, default cross-family second opinions |
+| **`simple`** | `claude-haiku-5.5` ($0.10 / $0.50) | `gpt-6-luna` (~$0.10-$0.20 / $0.50-$0.75) | `gemini-4-hydrogen` ($1.50 / $7.50) | Fast scoped retrieval, symbol inventories, log/diff extraction, narrow edits |
 
-*Prices shown are indicative USD per 1M input / output tokens for relative cost intuition.*
+*Indicative USD per 1M input / output tokens for relative cost intuition. Reasoning effort defaults to and caps at **`high`** across all families (`xhigh`/`max`/`ultra` clamp to `high`). Customize models in `~/.config/xagent/config.json`.*
 
-### Universal `high` Thinking Cap
+---
 
-`xagent` defaults and caps reasoning effort at **`high`** across all three model families (`low`, `medium`, `high`). Any higher requested effort (`xhigh`, `max`, `ultra`) is automatically clamped to `high` to keep latency and quota consumption predictable.
+## Safe by Default (`read` / `write --worktree` / `verify`)
 
-### Optional Model Customization
+1. **`read` (default)**: Runs each backend in its read-only sandbox. On Ubuntu/Linux hosts where AppArmor blocks unprivileged user namespaces for Codex's `bwrap`, `xagent` self-heals with a read-only prompt guard plus a pre/post `git status` integrity tripwire that fails the run if any file changes.
+2. **`write --worktree`**: Spawns an isolated git worktree on branch `xagent/<run_id>` so your main checkout stays untouched.
+3. **`verify`**: Inspect `xagent show <run_id>`, run your own tests on the worktree, follow up with `xagent resume <run_id>`, cherry-pick if green, and clean up with `xagent cleanup <run_id>` (or `xagent cleanup --stale`).
 
-You can override default models or add custom models in `~/.config/xagent/config.json` (or `$XAGENT_CONFIG`):
+### Formally verified core invariants
 
-```json
-{
-  "auth_mode": "subscription",
-  "models": [
-    {
-      "canonical": "my-custom-codex",
-      "family": "openai",
-      "tier": "balanced",
-      "primary_backend": "codex",
-      "native_id": "gpt-6.2-sol",
-      "default_effort": "high",
-      "aliases": ["my-codex"]
-    }
-  ]
-}
-```
+`xagent`'s delegation state machine is formally modeled in TLA+ ([specs/XAgent.tla](specs/XAgent.tla)) and exhaustively checked with [everystate](https://github.com/mattzcarey/everystate) across 10,200 distinct states, verifying:
+- `NoAccidentalApiBilling` (reproduced as a 2-state counterexample in [specs/XAgentBuggy.cfg](specs/XAgentBuggy.cfg) when env stripping is off, proven safe in [specs/XAgent.cfg](specs/XAgent.cfg))
+- `NoSameFamilyDelegation`, `RecursionBounded`, `EffortCappedAtHigh`, `ReadModeIntegrity`, `WorktreeSafety`, and `EventuallyTerminates`.
 
-User-configured models still inherit the universal `high` thinking cap.
+---
 
-## Least-Privilege Execution Workflow (`read` / `write` / `verify`)
+## Command & MCP Quick Reference
 
-1. **`read` (default, read-only)**:
-   - Runs each backend in its read-only sandbox (`claude --permission-mode plan`, `codex --sandbox read-only`, `agy --sandbox` with `write_file`/`edit_file` denied).
-   - On Linux hosts where AppArmor restricts unprivileged user namespaces (`apparmor_restrict_unprivileged_userns=1`), `xagent` self-heals Codex read runs with a read-only system guard plus a pre/post `git status` integrity tripwire that fails the run if any file changes.
-   ```sh
-   xagent fanout --alt-all --tier balanced --mode read \
-     --prompt "Review the staged diff for race conditions and edge cases."
-   ```
-2. **`write` with `--worktree` (isolated edits)**:
-   - Creates a fresh git worktree and branch `xagent/<run_id>` so your working tree is never touched directly.
-   ```sh
-   xagent run --model gpt-6.2-sol --mode write --worktree \
-     --prompt "Fix the nil dereference in parser.go and add a regression test." --json
-   ```
-3. **`verify` (inspect, test, merge, clean up)**:
-   - Inspect the diff (`xagent show <run_id>`), run your test suite against the worktree or branch, cherry-pick/merge if it passes, and clean up:
-   ```sh
-   xagent resume <run_id> --prompt "Add a test case for empty stdin."
-   xagent cleanup <run_id>        # or: xagent cleanup --stale
-   ```
-
-## CLI & MCP Reference
-
-| CLI Command | MCP Tool | Description |
+| CLI Command | MCP Tool | What it does |
 | --- | --- | --- |
-| `xagent doctor [--deep] [--probe] [--auth ...]` | `delegate_doctor` | Inspect binaries, subscription vs API-key auth, stripped env vars, MCP hosts, and run live probes |
-| `xagent models` | `delegate_models` | List the 3x3 model roster with pricing and guidance |
-| `xagent run ...` | `delegate_run` | Run a single delegated subagent (`--model alt` or specific model) |
-| `xagent fanout ...` | `delegate_fanout` | Run a prompt in parallel across multiple models or `--alt-all` |
+| `xagent init [--dry-run] [--probe]` | - | One-step onboarding: create starter config, register MCP hosts, run `doctor` |
+| `xagent doctor [--deep] [--probe]` | `delegate_doctor` | Check binaries, subscription vs. API-key auth, stripped env vars, MCP hosts, and run live probes |
+| `xagent models` | `delegate_models` | List the 3x3 model roster with pricing and routing tips |
+| `xagent run ...` | `delegate_run` | Run one subagent (`--model alt` or a specific model) |
+| `xagent fanout ...` | `delegate_fanout` | Run a prompt in parallel across `--alt-all` or a custom list |
 | `xagent resume <run_id> ...` | `delegate_resume` | Continue a previous run using its saved backend session |
-| `xagent list` | `delegate_list` | List recent runs and their statuses |
-| `xagent show <run_id>` | `delegate_show` | Inspect full metadata, auth details, attempts, diff stat, and output |
-| `xagent cleanup <run_id> \| --stale` | `delegate_cleanup` | Remove isolated git worktrees and clean crashed runs |
-| `xagent install-mcp [--targets=...] [--dry-run]` | - | Idempotently register `xagent mcp` in Claude Code, Codex, Antigravity, and OpenCode |
+| `xagent list` / `show <run_id>` | `delegate_list` / `delegate_show` | Inspect recent runs, auth fields, attempts, diff stats, and output |
+| `xagent cleanup <run_id> \| --stale` | `delegate_cleanup` | Remove isolated git worktrees and crashed runs |
+| `xagent install-mcp [--dry-run]` | - | Register `xagent mcp` in Claude Code, Codex, Antigravity, and OpenCode |
+| `xagent config [--init] [--json]` | - | Show or initialize `~/.config/xagent/config.json` |
+| `xagent update` / `upgrade [--check]` | - | Self-update from GitHub Releases with SHA-256 verification |
+| `xagent verify [--version vX.Y.Z]` | - | Verify running binary SHA-256 against official release `checksums.txt` |
+| `xagent version [--verbose] [--json]` | - | Show version, build metadata, and local binary SHA-256 hash |
+| `xagent completion <bash\|zsh\|fish>` | - | Generate shell completion scripts |
 
-## Frequently Asked Questions
+---
 
-**Does `xagent` require API keys?**
-No. By default (`--auth subscription`), `xagent` runs strictly through your logged-in `claude`, `codex`, and `agy` subscriptions and actively strips conflicting API-key env vars so your API balance is never touched. If you prefer API billing, pass `--auth api-key` or `--auth auto`.
+## Docs & Guides
 
-**What happens if I only have two of the three CLIs installed?**
-`xagent` automatically routes `--model alt` and `fanout --alt-all` only to backends that are installed and authenticated. Missing CLIs are skipped cleanly.
+Want deeper details? Check the focused guides in [`docs/`](docs/README.md):
 
-**Can a delegated subagent recursively spawn another `xagent`?**
-No. `xagent` sets `XAGENT_DEPTH=1` in child processes and blocks nested delegation when `XAGENT_DEPTH >= XAGENT_MAX_DEPTH` (default `1`).
+- [Authentication & Billing Safety](docs/auth-and-billing.md)
+- [MCP Setup Guide](docs/mcp-setup.md)
+- [Configuration & UX Conveniences](docs/configuration.md)
+- [Architecture & Formal Verification](docs/architecture.md)
+- [Contributing](CONTRIBUTING.md) | [Security Policy](SECURITY.md) | [Changelog](CHANGELOG.md)
 
-**Where are run logs and artifacts stored?**
-Each run saves `meta.json`, `prompt.md`, `output.md`, `raw.stdout`, and `stderr.log` under `~/.local/state/xagent/runs/<run_id>/` (override with `XAGENT_STATE_DIR`). `meta.json` is written atomically and never contains API key values or OAuth tokens.
+---
 
-**How does self-healing fallback work?**
-Transient faults (HTTP 429/529, timeouts, connection resets, live CLI updates) retry with backoff and re-resolve binaries. If a candidate still fails, `xagent` falls back within the *same* model family (alternate backend or sibling model) without ever crossing back into the caller's own family. Pass `--no-fallback` to disable.
+## Simple FAQ
+
+**Do I need API keys to use `xagent`?**
+Nope. Log into `claude`, `codex`, and/or `agy` with your normal subscriptions and run `xagent install-mcp`. If you *want* API key billing on a box (like CI), pass `--auth api-key` or set `XAGENT_AUTH_MODE=api-key`.
+
+**I have `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` in my shell for other projects. Will `xagent` accidentally bill them?**
+No. Under default `subscription` mode, `xagent` strips those env vars from child processes and tells you exactly which ones were stripped in `xagent doctor` and in every run's JSON output. Run `xagent doctor --probe` anytime to prove it live.
+
+**What if I only have two of the three CLIs installed?**
+Totally fine. `--model alt` and `fanout --alt-all` automatically skip missing or unauthenticated CLIs and route cleanly to the ones you have.
+
+**Why is OpenCode an MCP host instead of a 4th delegation backend?**
+OpenCode is a multi-provider harness (it routes to Anthropic, OpenAI, and Google rather than being a separate model family). Connecting `xagent` to OpenCode as an MCP server lets OpenCode delegate straight to your logged-in `claude`, `codex`, and `agy` subscriptions without redundant indirection.
+
+**Can a delegated subagent spawn an infinite tree of subagents?**
+No. `xagent` sets `XAGENT_DEPTH=1` in child processes and blocks nested delegation once `XAGENT_DEPTH >= XAGENT_MAX_DEPTH` (default `1`).
+
+**Where are logs and run history stored?**
+Under `~/.local/state/xagent/runs/<run_id>/` (override with `XAGENT_STATE_DIR`). Every `meta.json` is written atomically and never stores API key values or OAuth tokens.
+
+**How do I run the full local check suite (including TLA+)?**
+Install [Task](https://taskfile.dev) (optional) and run `task check`, or run `go vet ./... && CGO_ENABLED=1 go test -race -cover ./...`.
+
+---
 
 ## License
 

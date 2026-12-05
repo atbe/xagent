@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to `xagent` are documented here.
+
+## v0.2.0
+
+- **Source layout**: Moved implementation and tests into `internal/xagent/` with a thin root `main.go` (preserving `go install github.com/atbe/xagent@latest` and adding automatic `runtime/debug.ReadBuildInfo()` version detection).
+- **UX commands**:
+  - `xagent upgrade` / `xagent update`: SHA-256 verified self-update from GitHub Releases with atomic executable swap (`--check`, `--version`, `--json`).
+  - `xagent verify`: Verifies your running binary's SHA-256 byte-for-byte against official GitHub Release `checksums.txt`.
+  - `xagent version --verbose` / `--json`: Prints build metadata, git commit, binary path, and local executable SHA-256 hash.
+  - `xagent init`: One-step onboarding (creates starter config, registers MCP hosts, runs `doctor`).
+  - `xagent config`: Inspect or initialize `~/.config/xagent/config.json`.
+  - `xagent completion <bash|zsh|fish>`: Zero-dependency shell completion scripts.
+- **Formal verification**: Added `specs/XAgent.tla` checked with `everystate` across 10,200 distinct states (red counterexample in `XAgentBuggy.cfg`, exhaustive safety + liveness pass in `XAgent.cfg`).
+- **Linting, formatting & Taskfile**: Added `.golangci.yml`, `.editorconfig`, full `Taskfile.yaml` (`fmt`, `lint`, `vet`, `test`, `cover`, `model`, `build`, `install`, `cross`, `dist`, `check`), and SHA-pinned `golangci-lint` in CI.
+- **Test coverage & bug fix**: Raised `-race` statement coverage from 39.7% to 77%+ and fixed `DetectCaller` to infer family when only `XAGENT_CALLER_CLI` is set.
+- **Documentation & artwork**: Added `docs/` guides, light/dark SVG hero banners, `CONTRIBUTING.md`, `SECURITY.md`, issue templates, and refreshed `README.md`.
+
+## v0.1.0
+
+- Initial public release of `xagent` CLI and stdio MCP server with subscription-first auth isolation, live `doctor --probe`, 3x3 model roster, git worktree isolation, and automatic MCP setup for Claude Code, Codex CLI, Antigravity (`agy`), and OpenCode V2.

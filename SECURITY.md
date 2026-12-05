@@ -1,20 +1,21 @@
 # Security Policy
 
+## Threat Model & Guarantees
+
+`xagent` spawns local coding agent CLIs (`claude`, `codex`, `agy`) and edits local MCP configuration files on your machine. Its core security and billing guarantees are:
+
+- **Zero accidental API billing**: Under default `subscription` mode, `xagent` strips conflicting API-key and third-party endpoint env vars before spawning child processes.
+- **No secret persistence**: Run logs and `meta.json` files record stripped env var *names* only, never secret values or OAuth tokens.
+- **SHA-256 release verification**: `install.sh`, `xagent upgrade` (`update`), and `xagent verify` verify release tarballs against published `checksums.txt` before extracting or replacing binaries.
+- **Pinned CI dependencies**: GitHub Actions workflows pin third-party actions by immutable commit SHA and use minimal `permissions`.
+
+## Verifying Your Installed Binary
+
+```sh
+xagent version --verbose
+xagent verify
+```
+
 ## Reporting a Vulnerability
 
-Please do not open a public GitHub issue for security vulnerabilities.
-
-Instead, report security issues via [GitHub Security Advisories](https://github.com/atbe/xagent/security/advisories/new) on `atbe/xagent`.
-
-Include:
-- Steps to reproduce the issue
-- Affected `xagent` version (`xagent version`) and OS/architecture
-- Any relevant redacted logs (never include API keys or OAuth tokens)
-
-## Security Boundaries in xagent
-
-- **No secret storage or logging**: `xagent` never stores API keys or OAuth tokens. It relies on each CLI's existing credential store or user-provided environment variables, and only records environment variable *names* (never values) in `stripped_env_vars` and `doctor` output.
-- **Subscription isolation**: Under default `--auth subscription`, conflicting API-key and provider-override env vars are stripped from child process environments.
-- **Least-privilege execution**: Delegated runs default to `--mode read` (read-only). Write runs support `--worktree` to isolate changes onto a dedicated `xagent/<run_id>` git branch.
-- **Recursion guard**: Child processes receive `XAGENT_DEPTH=1` (with default `XAGENT_MAX_DEPTH=1`) to prevent runaway recursive agent spawning.
-- **Path traversal protection**: `run_id` lookups reject `/` and `..` components.
+Please report security issues privately using [GitHub Security Advisories](https://github.com/atbe/xagent/security/advisories/new) instead of opening a public issue. Include reproduction steps, OS/architecture, and `xagent version --verbose` output.
