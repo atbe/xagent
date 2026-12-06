@@ -68,26 +68,36 @@ jobs:
   homebrew-tap:
     needs: release
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
-      - name: Check HOMEBREW_TAP_TOKEN availability
-        id: check-token
+      - name: Check Homebrew tap auth availability
+        id: check-auth
         env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
-          if [ -n "$HOMEBREW_TAP_TOKEN" ]; then
-            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$HOMEBREW_TAP_DEPLOY_KEY" ]; then
+            echo "mode=ssh" >> "$GITHUB_OUTPUT"
+          elif [ -n "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "mode=token" >> "$GITHUB_OUTPUT"
           else
-            echo "HOMEBREW_TAP_TOKEN is not configured; skipping atbe/homebrew-tap update."
-            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "Neither HOMEBREW_TAP_DEPLOY_KEY nor HOMEBREW_TAP_TOKEN is configured; skipping atbe/homebrew-tap update."
+            echo "mode=none" >> "$GITHUB_OUTPUT"
           fi
-      - name: Checkout atbe/homebrew-tap
-        if: steps.check-token.outputs.has_token == 'true'
+      - name: Checkout atbe/homebrew-tap (deploy key)
+        if: steps.check-auth.outputs.mode == 'ssh'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: atbe/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+      - name: Checkout atbe/homebrew-tap (token)
+        if: steps.check-auth.outputs.mode == 'token'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: atbe/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
       - name: Update Formula/xagent.rb
-        if: steps.check-token.outputs.has_token == 'true'
+        if: steps.check-auth.outputs.mode != 'none'
         env:
           VERSION: ${{ needs.release.outputs.version }}
           DARWIN_ARM64_SHA: ${{ needs.release.outputs.darwin_arm64_sha }}
