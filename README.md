@@ -8,9 +8,9 @@
 
 <p align="center">
   <a href="https://github.com/atbe/xagent/actions/workflows/ci.yml"><img src="https://github.com/atbe/xagent/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/atbe/xagent/releases"><img src="https://img.shields.io/github/v/release/atbe/xagent?color=0ea5e9" alt="Release" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981" alt="MIT License" /></a>
-  <a href="specs/XAgent.tla"><img src="https://img.shields.io/badge/TLA%2B-everystate%20verified-f59e0b" alt="TLA+ Verified" /></a>
+  <a href="https://github.com/atbe/xagent/releases"><img src="https://img.shields.io/github/v/release/atbe/xagent?color=27272a&labelColor=18181b" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-27272a?labelColor=18181b" alt="MIT License" /></a>
+  <a href="specs/XAgent.tla"><img src="https://img.shields.io/badge/TLA%2B-everystate%20verified-27272a?labelColor=18181b" alt="TLA+ Verified" /></a>
 </p>
 
 **`xagent`** is a single-binary CLI and MCP server that lets your coding agent call subagents from *different* model families (`claude`, `codex`, and `agy`) using the flat-rate CLI subscriptions already logged in on your machine. Works seamlessly with **Claude Code**, **Codex CLI**, **Antigravity (`agy`)**, and **OpenCode**.
