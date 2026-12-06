@@ -4,13 +4,51 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
 // UserConfig represents optional user overrides in ~/.config/xagent/config.json.
 type UserConfig struct {
-	AuthMode string      `json:"auth_mode,omitempty"`
-	Models   []ModelSpec `json:"models,omitempty"`
+	AuthMode     string      `json:"auth_mode,omitempty"`
+	AllowedTools []string    `json:"allowed_tools,omitempty"`
+	StrictMCP    bool        `json:"strict_mcp,omitempty"`
+	Models       []ModelSpec `json:"models,omitempty"`
+}
+
+// ParseAllowedTools splits a comma-separated --allowed-tools flag into trimmed entries.
+func ParseAllowedTools(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		item := strings.TrimSpace(part)
+		if item == "" || seen[item] {
+			continue
+		}
+		seen[item] = true
+		out = append(out, item)
+	}
+	return out
+}
+
+// CleanAllowedTools normalizes and deduplicates a slice of tool allowlist patterns.
+func CleanAllowedTools(items []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range items {
+		for _, part := range strings.Split(raw, ",") {
+			item := strings.TrimSpace(part)
+			if item == "" || seen[item] {
+				continue
+			}
+			seen[item] = true
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 var (

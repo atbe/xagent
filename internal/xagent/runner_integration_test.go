@@ -249,7 +249,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"I_EDITED_A
 		"XAGENT_CALLER_FAMILY=google",
 	}
 
-	// 1. Transient 429 on attempt 1 heals cleanly on retry.
+	// 1. Transient 429 on attempt 1 heals cleanly on retry when remaining budget >= 30s.
 	rec, err := RunSingle(context.Background(), home, RunRequest{
 		Model:        "claude-opus-5.5",
 		CallerFamily: "google",
@@ -258,8 +258,9 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"I_EDITED_A
 		Cwd:          repo,
 		Prompt:       "Retry test",
 		Retries:      1,
+		RetriesSet:   true,
 		NoFallback:   true,
-		Timeout:      15 * time.Second,
+		Timeout:      60 * time.Second,
 		BaseEnv:      baseEnv,
 	})
 	if err != nil || !rec.OK || !rec.Healed || rec.Output != "HEALED_OK" {

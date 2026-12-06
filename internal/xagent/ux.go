@@ -198,10 +198,10 @@ _xagent_completions() {
 
   case "${COMP_WORDS[1]}" in
     run)
-      COMPREPLY=( $(compgen -W "--model --tier --mode --auth --effort --prompt --prompt-file --cwd --worktree --timeout --caller-family --json" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--model --tier --mode --auth --effort --prompt --prompt-file --cwd --worktree --timeout --retries --no-fallback --allowed-tools --strict-mcp --caller-family --json" -- "${cur}") )
       ;;
     fanout)
-      COMPREPLY=( $(compgen -W "--models --alt-all --tier --mode --auth --effort --prompt --prompt-file --cwd --worktree --timeout --caller-family --json" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--models --alt-all --tier --mode --auth --effort --prompt --prompt-file --cwd --worktree --timeout --retries --no-fallback --allowed-tools --strict-mcp --caller-family --json" -- "${cur}") )
       ;;
     doctor)
       COMPREPLY=( $(compgen -W "--deep --probe --auth --json" -- "${cur}") )

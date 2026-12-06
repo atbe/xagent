@@ -90,16 +90,20 @@ xagent doctor --probe   # live poisoned-env test proving subscription auth wins
 ### Everyday UX conveniences
 
 ```sh
-xagent stats               # local cross-agent collaboration stats & bar charts
-xagent stats --share       # zero-PII screenshot-ready scorecard (--since 7d)
+xagent stats                # local cross-agent collaboration stats & bar charts
+xagent stats --share        # zero-PII screenshot-ready scorecard (--since 7d)
 xagent stats --svg card.svg # export a dark-mode SVG scorecard to share anywhere
-xagent update --check      # check for a newer GitHub Release (alias: upgrade)
-xagent update              # SHA-256 verified self-update with atomic binary swap
-xagent verify              # verify your installed binary SHA-256 against official checksums.txt
-xagent version --verbose   # show build metadata and your running binary's SHA-256 hash
-xagent config              # inspect active config path, auth mode, and model overrides
-xagent completion zsh      # shell completions for bash, zsh, or fish
+xagent update --check       # check for a newer GitHub Release (alias: upgrade)
+xagent update               # SHA-256 verified self-update with atomic binary swap
+xagent verify               # verify your installed binary SHA-256 against official checksums.txt
+xagent version --verbose    # show build metadata and your running binary's SHA-256 hash
+xagent config               # inspect active config path, auth mode, and model overrides
+xagent completion zsh       # shell completions for bash, zsh, or fish
 ```
+
+<p align="center">
+  <img alt="Example xagent stats --svg dark-mode scorecard showing local cross-agent runs, pass rate, subscription share, API keys stripped, latency, and collaboration matrix" src="assets/stats-scorecard.svg" width="840" />
+</p>
 
 ---
 
@@ -253,15 +257,15 @@ Match the model tier to the problem instead of throwing a flagship model at a gr
 
 ## Safe by Default (`read` / `write --worktree` / `verify`)
 
-1. **`read` (default)**: Runs each backend in its read-only sandbox. On Ubuntu/Linux hosts where AppArmor blocks unprivileged user namespaces for Codex's `bwrap`, `xagent` self-heals with a read-only prompt guard plus a pre/post `git status` integrity tripwire that fails the run if any file changes.
-2. **`write --worktree`**: Spawns an isolated git worktree on branch `xagent/<run_id>` so your main checkout stays untouched.
-3. **`verify`**: Inspect `xagent show <run_id>`, run your own tests on the worktree, follow up with `xagent resume <run_id>`, cherry-pick if green, and clean up with `xagent cleanup <run_id>` (or `xagent cleanup --stale`).
+1. **`read` (default)**: Runs each backend in its read-only sandbox (for headless Claude, `--permission-mode auto --disallowedTools Edit,Write,NotebookEdit` with automatic fallback to `plan` on older CLIs) and verifies a pre/post `git status` integrity tripwire across all backends, failing the run if any workspace file changes. Pass `--allowed-tools` to scope tools explicitly or `--strict-mcp` to isolate MCP servers.
+2. **`write --worktree`**: Spawns an isolated git worktree on branch `xagent/<run_id>` so your main checkout stays untouched (headless Claude uses `--permission-mode auto`, falling back cleanly to `acceptEdits` if unavailable).
+3. **`verify`**: Inspect `xagent show <run_id>`, run your own tests on the worktree, follow up with `xagent resume <run_id>`, cherry-pick if green, and clean up with `xagent cleanup <run_id>` (or `xagent cleanup --stale`). Any Claude `permission_denials` fail the run explicitly instead of succeeding silently.
 
 ### Formally verified core invariants
 
-`xagent`'s delegation state machine is formally modeled in TLA+ ([specs/XAgent.tla](specs/XAgent.tla)) and exhaustively checked with [everystate](https://github.com/mattzcarey/everystate) across 10,200 distinct states, verifying:
+`xagent`'s delegation state machine is formally modeled in TLA+ ([specs/XAgent.tla](specs/XAgent.tla)) and exhaustively checked with [everystate](https://github.com/mattzcarey/everystate) across 27,540 distinct states, verifying:
 - `NoAccidentalApiBilling` (reproduced as a 2-state counterexample in [specs/XAgentBuggy.cfg](specs/XAgentBuggy.cfg) when env stripping is off, proven safe in [specs/XAgent.cfg](specs/XAgent.cfg))
-- `NoSameFamilyDelegation`, `RecursionBounded`, `EffortCappedAtHigh`, `ReadModeIntegrity`, `WorktreeSafety`, and `EventuallyTerminates`.
+- `NoSameFamilyDelegation`, `RecursionBounded`, `EffortCappedAtHigh`, `ReadModeIntegrity`, `WorktreeSafety`, `NoOrphanedChild`, `TotalBudgetBounded`, `ZeroRetriesRespected`, `NoSilentPermissionDenial`, and `EventuallyTerminates`.
 
 ---
 

@@ -348,8 +348,11 @@ func TestSelfHealingFallbackChainAndTransientErrors(t *testing.T) {
 	if !IsTransientError(1, "", "529 overloaded_error") {
 		t.Error("expected 529 overloaded to be transient")
 	}
-	if !IsTransientError(1, "context deadline exceeded", "") {
-		t.Error("expected timeout to be transient")
+	if IsTransientError(1, "context deadline exceeded", "") {
+		t.Error("expected full wall-clock deadline exceeded NOT to be transient")
+	}
+	if IsTransientError(1, "request timed out", "") {
+		t.Error("expected timed out NOT to be transient")
 	}
 	if IsTransientError(2, "unknown flag --bogus", "") {
 		t.Error("expected syntax error not to be transient")
@@ -403,10 +406,13 @@ func TestBuildCommandsAndMCPInstall(t *testing.T) {
 	opus, _, _ := ResolveModel("claude-opus-5.5")
 	c := BuildCommand(BackendClaude, opus, "/bin/claude", "claude-opus-5-5", "high", ModeRead, AuthSourceSubscription, "/repo", "check this", "/tmp/p.md", "", "", "", false, false, 2*time.Minute)
 	joined := strings.Join(c.Args, " ")
-	for _, want := range []string{"--permission-mode plan", "--fallback-model claude-fable-5-2", "--no-chrome", "--append-system-prompt"} {
+	for _, want := range []string{"--permission-mode auto", "--disallowedTools Edit,Write,NotebookEdit", "--fallback-model claude-fable-5-2", "--no-chrome", "--append-system-prompt"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("claude read cmd missing %q: %s", want, joined)
 		}
+	}
+	if strings.Contains(joined, "--strict-mcp-config") {
+		t.Errorf("claude cmd must not pass --strict-mcp-config by default: %s", joined)
 	}
 
 	// Codex subscription mode passes -c model_provider="openai"
@@ -721,11 +727,21 @@ func TestMCPServerAndPersistence(t *testing.T) {
 	if len(lines) != 5 {
 		t.Fatalf("expected 5 MCP responses, got %d: %s", len(lines), out.String())
 	}
-	if !strings.Contains(lines[1], `"auth_mode"`) {
-		t.Fatalf("expected auth_mode parameter in tools/list: %s", lines[1])
+	byID := map[string]string{}
+	for _, l := range lines {
+		var env struct {
+			ID json.RawMessage `json:"id"`
+		}
+		if err := json.Unmarshal([]byte(l), &env); err != nil {
+			t.Fatalf("invalid MCP response JSON %q: %v", l, err)
+		}
+		byID[canonicalRPCID(env.ID)] = l
 	}
-	if !strings.Contains(lines[2], "claude-opus-5.5") || !strings.Contains(lines[3], "run-test-001") || !strings.Contains(lines[4], "mcp_hosts") {
-		t.Fatalf("unexpected MCP responses: %s | %s | %s", lines[2], lines[3], lines[4])
+	if !strings.Contains(byID["2"], `"auth_mode"`) || !strings.Contains(byID["2"], `"allowed_tools"`) || !strings.Contains(byID["2"], `"strict_mcp"`) {
+		t.Fatalf("expected auth_mode/allowed_tools/strict_mcp in tools/list: %s", byID["2"])
+	}
+	if !strings.Contains(byID["3"], "claude-opus-5.5") || !strings.Contains(byID["4"], "run-test-001") || !strings.Contains(byID["5"], "mcp_hosts") {
+		t.Fatalf("unexpected MCP responses: 3=%s | 4=%s | 5=%s", byID["3"], byID["4"], byID["5"])
 	}
 }
 

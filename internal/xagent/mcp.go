@@ -2,11 +2,15 @@ package xagent
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"sync"
+	"syscall"
 	"time"
 )
 
@@ -74,9 +78,11 @@ func mcpTools() []mcpToolDef {
 					"auth_mode":     map[string]any{"type": "string", "description": "Authentication mode: subscription (default, strips conflicting API keys), api-key, or auto (subscription-first)."},
 					"cwd":           map[string]any{"type": "string", "description": "Working directory for the delegated subagent."},
 					"worktree":      map[string]any{"type": "boolean", "description": "Isolate execution in a fresh git worktree (recommended for mode=write)."},
-					"timeout_sec":   map[string]any{"type": "integer", "description": "Timeout in seconds (default 600)."},
-					"retries":       map[string]any{"type": "integer", "description": "Transient failure retries per candidate (default 1)."},
+					"timeout_sec":   map[string]any{"type": "integer", "description": "Total run timeout in seconds (default 600)."},
+					"retries":       map[string]any{"type": "integer", "description": "Fast transient failure retries per candidate (default 1; 0 disables)."},
 					"no_fallback":   map[string]any{"type": "boolean", "description": "Disable fallback backend/sibling self-healing."},
+					"allowed_tools": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional tool allowlist passed to Claude (--allowedTools, e.g. [\"Bash(git *)\", \"Read\"])."},
+					"strict_mcp":    map[string]any{"type": "boolean", "description": "Pass --strict-mcp-config to Claude (default false so configured MCP servers remain available)."},
 					"prompt":        map[string]any{"type": "string", "description": "Task instructions for the delegated subagent."},
 				},
 				"required": []string{"prompt"},
@@ -98,9 +104,11 @@ func mcpTools() []mcpToolDef {
 					"auth_mode":     map[string]any{"type": "string", "description": "Authentication mode: subscription (default), api-key, or auto."},
 					"cwd":           map[string]any{"type": "string", "description": "Working directory."},
 					"worktree":      map[string]any{"type": "boolean", "description": "Give each model its own isolated git worktree."},
-					"timeout_sec":   map[string]any{"type": "integer", "description": "Per-model timeout in seconds (default 600)."},
-					"retries":       map[string]any{"type": "integer", "description": "Transient failure retries per candidate (default 1)."},
+					"timeout_sec":   map[string]any{"type": "integer", "description": "Per-model total timeout in seconds (default 600)."},
+					"retries":       map[string]any{"type": "integer", "description": "Fast transient failure retries per candidate (default 1; 0 disables)."},
 					"no_fallback":   map[string]any{"type": "boolean", "description": "Disable fallback backend/sibling self-healing."},
+					"allowed_tools": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional tool allowlist passed to Claude (--allowedTools)."},
+					"strict_mcp":    map[string]any{"type": "boolean", "description": "Pass --strict-mcp-config to Claude (default false so configured MCP servers remain available)."},
 					"prompt":        map[string]any{"type": "string", "description": "Prompt sent to all target models."},
 				},
 				"required": []string{"prompt"},
@@ -168,38 +176,116 @@ func mcpTools() []mcpToolDef {
 	}
 }
 
+func canonicalRPCID(raw json.RawMessage) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return ""
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, trimmed); err == nil {
+		return buf.String()
+	}
+	return string(trimmed)
+}
+
 func ServeMCP(home string, in io.Reader, out io.Writer) error {
+	return ServeMCPContext(context.Background(), home, in, out)
+}
+
+func ServeMCPContext(ctx context.Context, home string, in io.Reader, out io.Writer) error {
+	serverCtx, cancelServer := context.WithCancel(ctx)
+	defer cancelServer()
+
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	enc := json.NewEncoder(out)
+	var writeMu sync.Mutex
+	writeResp := func(resp rpcResponse) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		return enc.Encode(resp)
+	}
+
+	var activeMu sync.Mutex
+	active := map[string]context.CancelFunc{}
+	var wg sync.WaitGroup
 
 	for scanner.Scan() {
-		line := scanner.Bytes()
+		line := bytes.TrimSpace(scanner.Bytes())
 		if len(line) == 0 {
 			continue
 		}
 		var req rpcRequest
 		if err := json.Unmarshal(line, &req); err != nil {
-			_ = enc.Encode(rpcResponse{
+			_ = writeResp(rpcResponse{
 				JSONRPC: "2.0",
 				Error:   &rpcError{Code: -32700, Message: "parse error"},
 			})
 			continue
 		}
 
-		if len(req.ID) == 0 || string(req.ID) == "null" {
+		// Honor MCP notifications/cancelled before skipping notification-only messages without ID.
+		if req.Method == "notifications/cancelled" {
+			var params struct {
+				RequestID json.RawMessage `json:"requestId"`
+				Reason    string          `json:"reason"`
+			}
+			if json.Unmarshal(req.Params, &params) == nil {
+				if key := canonicalRPCID(params.RequestID); key != "" {
+					activeMu.Lock()
+					cancel := active[key]
+					activeMu.Unlock()
+					if cancel != nil {
+						cancel()
+					}
+				}
+			}
 			continue
 		}
 
-		resp := handleMCPRequest(home, req)
-		if err := enc.Encode(resp); err != nil {
+		reqIDKey := canonicalRPCID(req.ID)
+		if reqIDKey == "" {
+			continue
+		}
+
+		if req.Method == "tools/call" {
+			callCtx, callCancel := context.WithCancel(serverCtx)
+			activeMu.Lock()
+			active[reqIDKey] = callCancel
+			activeMu.Unlock()
+
+			reqCopy := req
+			reqCopy.ID = append(json.RawMessage(nil), req.ID...)
+			reqCopy.Params = append(json.RawMessage(nil), req.Params...)
+
+			wg.Add(1)
+			go func(r rpcRequest, key string, c context.Context, cancel context.CancelFunc) {
+				defer wg.Done()
+				defer func() {
+					cancel()
+					activeMu.Lock()
+					delete(active, key)
+					activeMu.Unlock()
+				}()
+				resp := handleMCPRequest(c, home, r)
+				_ = writeResp(resp)
+			}(reqCopy, reqIDKey, callCtx, callCancel)
+			continue
+		}
+
+		resp := handleMCPRequest(serverCtx, home, req)
+		if err := writeResp(resp); err != nil {
+			cancelServer()
+			wg.Wait()
 			return err
 		}
 	}
+
+	wg.Wait()
 	return scanner.Err()
 }
 
-func handleMCPRequest(home string, req rpcRequest) rpcResponse {
+func handleMCPRequest(ctx context.Context, home string, req rpcRequest) rpcResponse {
 	switch req.Method {
 	case "initialize":
 		ver := Version
@@ -227,7 +313,7 @@ func handleMCPRequest(home string, req rpcRequest) rpcResponse {
 		if err := json.Unmarshal(req.Params, &params); err != nil {
 			return rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32602, Message: err.Error()}}
 		}
-		payload, isErr := dispatchMCPTool(home, params.Name, params.Arguments)
+		payload, isErr := dispatchMCPTool(ctx, home, params.Name, params.Arguments)
 		b, _ := json.MarshalIndent(payload, "", "  ")
 		return rpcResponse{
 			JSONRPC: "2.0",
@@ -248,8 +334,10 @@ func handleMCPRequest(home string, req rpcRequest) rpcResponse {
 	}
 }
 
-func dispatchMCPTool(home, name string, rawArgs json.RawMessage) (any, bool) {
-	ctx := context.Background()
+func dispatchMCPTool(ctx context.Context, home, name string, rawArgs json.RawMessage) (any, bool) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	switch name {
 	case "delegate_doctor":
 		var a struct {
@@ -278,18 +366,20 @@ func dispatchMCPTool(home, name string, rawArgs json.RawMessage) (any, bool) {
 		return EffectiveModels(), false
 	case "delegate_run":
 		var a struct {
-			Model        string `json:"model"`
-			CallerFamily string `json:"caller_family"`
-			Tier         string `json:"tier"`
-			Effort       string `json:"effort"`
-			Mode         string `json:"mode"`
-			AuthMode     string `json:"auth_mode"`
-			Cwd          string `json:"cwd"`
-			Worktree     bool   `json:"worktree"`
-			TimeoutSec   int    `json:"timeout_sec"`
-			Retries      int    `json:"retries"`
-			NoFallback   bool   `json:"no_fallback"`
-			Prompt       string `json:"prompt"`
+			Model        string   `json:"model"`
+			CallerFamily string   `json:"caller_family"`
+			Tier         string   `json:"tier"`
+			Effort       string   `json:"effort"`
+			Mode         string   `json:"mode"`
+			AuthMode     string   `json:"auth_mode"`
+			Cwd          string   `json:"cwd"`
+			Worktree     bool     `json:"worktree"`
+			TimeoutSec   int      `json:"timeout_sec"`
+			Retries      *int     `json:"retries"`
+			NoFallback   bool     `json:"no_fallback"`
+			AllowedTools []string `json:"allowed_tools"`
+			StrictMCP    *bool    `json:"strict_mcp"`
+			Prompt       string   `json:"prompt"`
 		}
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
 			return map[string]string{"error": err.Error()}, true
@@ -298,7 +388,7 @@ func dispatchMCPTool(home, name string, rawArgs json.RawMessage) (any, bool) {
 		if err != nil {
 			return map[string]string{"error": err.Error()}, true
 		}
-		rec, err := RunSingle(ctx, home, RunRequest{
+		runReq := RunRequest{
 			Model:        a.Model,
 			CallerFamily: a.CallerFamily,
 			Tier:         a.Tier,
@@ -308,10 +398,19 @@ func dispatchMCPTool(home, name string, rawArgs json.RawMessage) (any, bool) {
 			Cwd:          a.Cwd,
 			Worktree:     a.Worktree,
 			Timeout:      time.Duration(a.TimeoutSec) * time.Second,
-			Retries:      a.Retries,
 			NoFallback:   a.NoFallback,
+			AllowedTools: a.AllowedTools,
 			Prompt:       a.Prompt,
-		})
+		}
+		if a.Retries != nil {
+			runReq.Retries = *a.Retries
+			runReq.RetriesSet = true
+		}
+		if a.StrictMCP != nil {
+			runReq.StrictMCP = *a.StrictMCP
+			runReq.StrictMCPSet = true
+		}
+		rec, err := RunSingle(ctx, home, runReq)
 		if err != nil {
 			return map[string]any{"error": err.Error(), "record": rec}, true
 		}
@@ -328,8 +427,10 @@ func dispatchMCPTool(home, name string, rawArgs json.RawMessage) (any, bool) {
 			Cwd          string   `json:"cwd"`
 			Worktree     bool     `json:"worktree"`
 			TimeoutSec   int      `json:"timeout_sec"`
-			Retries      int      `json:"retries"`
+			Retries      *int     `json:"retries"`
 			NoFallback   bool     `json:"no_fallback"`
+			AllowedTools []string `json:"allowed_tools"`
+			StrictMCP    *bool    `json:"strict_mcp"`
 			Prompt       string   `json:"prompt"`
 		}
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
@@ -339,7 +440,7 @@ func dispatchMCPTool(home, name string, rawArgs json.RawMessage) (any, bool) {
 		if err != nil {
 			return map[string]string{"error": err.Error()}, true
 		}
-		recs, err := RunFanout(ctx, home, FanoutRequest{
+		fanReq := FanoutRequest{
 			Models:       a.Models,
 			AltAll:       a.AltAll,
 			CallerFamily: a.CallerFamily,
@@ -350,10 +451,19 @@ func dispatchMCPTool(home, name string, rawArgs json.RawMessage) (any, bool) {
 			Cwd:          a.Cwd,
 			Worktree:     a.Worktree,
 			Timeout:      time.Duration(a.TimeoutSec) * time.Second,
-			Retries:      a.Retries,
 			NoFallback:   a.NoFallback,
+			AllowedTools: a.AllowedTools,
 			Prompt:       a.Prompt,
-		})
+		}
+		if a.Retries != nil {
+			fanReq.Retries = *a.Retries
+			fanReq.RetriesSet = true
+		}
+		if a.StrictMCP != nil {
+			fanReq.StrictMCP = *a.StrictMCP
+			fanReq.StrictMCPSet = true
+		}
+		recs, err := RunFanout(ctx, home, fanReq)
 		if err != nil {
 			return map[string]any{"error": err.Error(), "records": recs}, true
 		}
@@ -442,7 +552,9 @@ func dispatchMCPTool(home, name string, rawArgs json.RawMessage) (any, bool) {
 }
 
 func runMCPCommand(home string) int {
-	if err := ServeMCP(home, os.Stdin, os.Stdout); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := ServeMCPContext(ctx, home, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "xagent mcp: %v\n", err)
 		return 1
 	}

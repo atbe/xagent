@@ -2,6 +2,20 @@
 
 All notable changes to `xagent` are documented here.
 
+## v0.3.2
+
+- **Single outer timeout budget & strict `--retries 0`**: Replaced the `Retries == 0 -> 1` sentinel with explicit `RetriesSet` handling so `--retries 0` (CLI and MCP) executes strictly 1 attempt. Enforced a single outer `runCtx` timeout budget across all retries and sibling fallbacks, stopped retrying full wall-clock timeouts, and only retry fast transient errors (`429`, `529`, `502`/`503`/`504`, transport resets) when at least 30s of budget remains.
+- **Clean signal handling & process-group termination**: Wrapped `run`, `fanout`, `resume`, `doctor --probe`, and `mcp` in `signal.NotifyContext` (`SIGINT`, `SIGTERM`). Cancelling or timing out sends `SIGTERM` then `SIGKILL` to `-pgid` (eliminating orphaned grandchild processes) and atomically persists `status: "interrupted"` in `meta.json`.
+- **Concurrent MCP dispatch & `notifications/cancelled`**: `ServeMCP` now dispatches `tools/call` concurrently with mutex-guarded JSON writes, tracks active request IDs, and honors `notifications/cancelled` by cancelling the in-flight run context and killing `-pgid`.
+- **Headless Claude reliability & permission-denial enforcement**:
+  - `mode=write` (non-yolo) uses `--permission-mode auto` (falling back cleanly to `acceptEdits` with an explicit warning on older CLIs/plans).
+  - `mode=read` uses `--permission-mode auto --disallowedTools Edit,Write,NotebookEdit` (falling back cleanly to `plan` if `auto` is rejected), avoiding headless plan-file side effects and enabling read-only `Bash` commands.
+  - Generalized the pre/post `git status` read-only integrity tripwire to all backends (`claude`, `codex`, `agy`) in `mode=read`.
+  - Added `--allowed-tools` (CLI, MCP `allowed_tools`, config `allowed_tools`) and opt-in `--strict-mcp` (default `false` so configured MCP servers work by default).
+  - Parsed `permission_denials` from Claude JSON output, persisted them on `RunRecord`, and marked runs with any denials as failed (`ok: false`) with an actionable error message.
+- **Homebrew Cellar guard for `xagent update`**: Detects binaries under `/opt/homebrew/`, `/home/linuxbrew/`, and `/usr/local/Cellar/` and directs users to `brew upgrade xagent` instead of attempting to overwrite read-only Cellar paths.
+- **Formal verification & README scorecard**: Expanded `specs/XAgent.tla` with 4 new safety invariants (`NoOrphanedChild`, `TotalBudgetBounded`, `ZeroRetriesRespected`, `NoSilentPermissionDenial`), exhaustively checked by `everystate` across 27,540 distinct states. Added `assets/stats-scorecard.svg` and embedded it in `README.md`.
+
 ## v0.3.1
 
 - **Fix: agy login detection on keyring builds**: agy 1.5.x keeps its OAuth token in the OS keyring (macOS Keychain), not `~/.gemini/antigravity-cli/antigravity-oauth-token`, so xagent reported a signed-in agy as unauthenticated and refused every Gemini delegation. When the token file is absent, xagent now asks `agy models`, which lists Gemini models only when signed in.

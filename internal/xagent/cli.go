@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 )
@@ -178,7 +180,9 @@ func cmdDoctor(home string, args []string) int {
 	var probes []ProbeResult
 	probeFailed := false
 	if *probe {
-		probes = ProbeBackends(context.Background(), home, *authFlag, *probeTimeout)
+		probeCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		probes = ProbeBackends(probeCtx, home, *authFlag, *probeTimeout)
+		stop()
 		for _, p := range probes {
 			if !p.OK {
 				probeFailed = true
@@ -340,15 +344,23 @@ func cmdRun(home string, args []string) int {
 	worktree := fs.Bool("worktree", false, "run inside an isolated git worktree")
 	unsafeYolo := fs.Bool("unsafe-yolo", false, "bypass backend permission/sandbox prompts in write mode")
 	codexProfile := fs.String("codex-profile", "", "optional codex -p profile override")
-	timeout := fs.Duration("timeout", 10*time.Minute, "execution timeout")
-	retries := fs.Int("retries", 1, "transient failure retries per candidate (-1 disables)")
+	timeout := fs.Duration("timeout", 10*time.Minute, "total execution timeout")
+	retries := fs.Int("retries", 1, "fast transient failure retries per candidate (0 disables)")
 	noFallback := fs.Bool("no-fallback", false, "disable fallback backend/sibling self-healing")
+	allowedToolsFlag := fs.String("allowed-tools", "", "comma-separated tool allowlist passed to Claude (e.g. 'Bash(git *),Read')")
+	strictMCP := fs.Bool("strict-mcp", false, "pass --strict-mcp-config to Claude (default false so configured MCP servers work)")
 	promptFlag := fs.String("prompt", "", "prompt text")
 	promptFile := fs.String("prompt-file", "", "path to file containing prompt")
 	asJSON := fs.Bool("json", false, "output structured JSON")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	strictMCPSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "strict-mcp" {
+			strictMCPSet = true
+		}
+	})
 
 	mode, err := ParseMode(*modeStr)
 	if err != nil {
@@ -367,7 +379,10 @@ func cmdRun(home string, args []string) int {
 		return 2
 	}
 
-	rec, err := RunSingle(context.Background(), home, RunRequest{
+	runCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	rec, err := RunSingle(runCtx, home, RunRequest{
 		Model:        *model,
 		CallerFamily: *callerFamily,
 		Tier:         *tier,
@@ -381,7 +396,11 @@ func cmdRun(home string, args []string) int {
 		CodexProfile: *codexProfile,
 		Timeout:      *timeout,
 		Retries:      *retries,
+		RetriesSet:   true,
 		NoFallback:   *noFallback,
+		AllowedTools: ParseAllowedTools(*allowedToolsFlag),
+		StrictMCP:    *strictMCP,
+		StrictMCPSet: strictMCPSet,
 	})
 	if err != nil {
 		if *asJSON {
@@ -419,9 +438,11 @@ func cmdFanout(home string, args []string) int {
 	worktree := fs.Bool("worktree", false, "give each model its own isolated git worktree")
 	unsafeYolo := fs.Bool("unsafe-yolo", false, "bypass backend prompts in write mode")
 	codexProfile := fs.String("codex-profile", "", "optional codex -p profile override")
-	timeout := fs.Duration("timeout", 10*time.Minute, "per-model timeout")
-	retries := fs.Int("retries", 1, "transient failure retries per candidate (-1 disables)")
+	timeout := fs.Duration("timeout", 10*time.Minute, "per-model total timeout")
+	retries := fs.Int("retries", 1, "fast transient failure retries per candidate (0 disables)")
 	noFallback := fs.Bool("no-fallback", false, "disable fallback backend/sibling self-healing")
+	allowedToolsFlag := fs.String("allowed-tools", "", "comma-separated tool allowlist passed to Claude (e.g. 'Bash(git *),Read')")
+	strictMCP := fs.Bool("strict-mcp", false, "pass --strict-mcp-config to Claude (default false so configured MCP servers work)")
 	concurrency := fs.Int("concurrency", 4, "max parallel runs")
 	promptFlag := fs.String("prompt", "", "prompt text")
 	promptFile := fs.String("prompt-file", "", "path to prompt file")
@@ -429,6 +450,12 @@ func cmdFanout(home string, args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	strictMCPSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "strict-mcp" {
+			strictMCPSet = true
+		}
+	})
 
 	mode, err := ParseMode(*modeStr)
 	if err != nil {
@@ -451,7 +478,10 @@ func cmdFanout(home string, args []string) int {
 	if strings.TrimSpace(*modelsStr) != "" {
 		models = strings.Split(*modelsStr, ",")
 	}
-	recs, err := RunFanout(context.Background(), home, FanoutRequest{
+	fanoutCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	recs, err := RunFanout(fanoutCtx, home, FanoutRequest{
 		Models:       models,
 		AltAll:       *altAll || len(models) == 0,
 		CallerFamily: *callerFamily,
@@ -466,7 +496,11 @@ func cmdFanout(home string, args []string) int {
 		CodexProfile: *codexProfile,
 		Timeout:      *timeout,
 		Retries:      *retries,
+		RetriesSet:   true,
 		NoFallback:   *noFallback,
+		AllowedTools: ParseAllowedTools(*allowedToolsFlag),
+		StrictMCP:    *strictMCP,
+		StrictMCPSet: strictMCPSet,
 		Concurrency:  *concurrency,
 	})
 	if err != nil && len(recs) == 0 {
@@ -521,7 +555,10 @@ func cmdResume(home string, args []string) int {
 		return 2
 	}
 
-	rec, err := ResumeRun(context.Background(), home, runID, prompt, *timeout)
+	resumeCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	rec, err := ResumeRun(resumeCtx, home, runID, prompt, *timeout)
 	if err != nil {
 		if *asJSON {
 			return printJSON(map[string]any{"error": err.Error(), "record": rec})
@@ -726,6 +763,9 @@ func printRunText(rec *RunRecord) {
 	}
 	if rec.GitDiffStat != "" {
 		fmt.Printf("diff:\n%s\n", rec.GitDiffStat)
+	}
+	for _, w := range rec.Warnings {
+		fmt.Printf("warning: %s\n", w)
 	}
 	if rec.Error != "" {
 		fmt.Printf("error: %s\n", rec.Error)
