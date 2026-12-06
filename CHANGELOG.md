@@ -2,7 +2,7 @@
 
 All notable changes to `xagent` are documented here.
 
-## Unreleased
+## v0.3.1
 
 - **Fix: agy login detection on keyring builds**: agy 1.5.x keeps its OAuth token in the OS keyring (macOS Keychain), not `~/.gemini/antigravity-cli/antigravity-oauth-token`, so xagent reported a signed-in agy as unauthenticated and refused every Gemini delegation. When the token file is absent, xagent now asks `agy models`, which lists Gemini models only when signed in.
 
