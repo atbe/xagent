@@ -70,20 +70,21 @@ func mcpTools() []mcpToolDef {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"model":         map[string]any{"type": "string", "description": "Model name/alias (flagship: claude-fable-5.2, gpt-6.2-astra, gemini-4-carbon; balanced: claude-opus-5.5, gpt-6.2-sol, gemini-4-neon; simple: claude-haiku-5.5, gpt-6-luna, gemini-4-hydrogen) or 'alt'."},
-					"caller_family": map[string]any{"type": "string", "description": "Your own model family to exclude when model='alt' (anthropic, openai, google)."},
-					"tier":          map[string]any{"type": "string", "description": "Tier when model='alt': simple (ultra-cheap workhorse), balanced (default daily driver), or flagship (hardest reasoning)."},
-					"effort":        map[string]any{"type": "string", "description": "Reasoning effort: low, medium, or high (default and max cap: high; never xhigh/max/ultra)."},
-					"mode":          map[string]any{"type": "string", "description": "read (default, read-only) or write."},
-					"auth_mode":     map[string]any{"type": "string", "description": "Authentication mode: subscription (default, strips conflicting API keys), api-key, or auto (subscription-first)."},
-					"cwd":           map[string]any{"type": "string", "description": "Working directory for the delegated subagent."},
-					"worktree":      map[string]any{"type": "boolean", "description": "Isolate execution in a fresh git worktree (recommended for mode=write)."},
-					"timeout_sec":   map[string]any{"type": "integer", "description": "Total run timeout in seconds (default 600)."},
-					"retries":       map[string]any{"type": "integer", "description": "Fast transient failure retries per candidate (default 1; 0 disables)."},
-					"no_fallback":   map[string]any{"type": "boolean", "description": "Disable fallback backend/sibling self-healing."},
-					"allowed_tools": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional tool allowlist passed to Claude (--allowedTools, e.g. [\"Bash(git *)\", \"Read\"])."},
-					"strict_mcp":    map[string]any{"type": "boolean", "description": "Pass --strict-mcp-config to Claude (default false so configured MCP servers remain available)."},
-					"prompt":        map[string]any{"type": "string", "description": "Task instructions for the delegated subagent."},
+					"model":            map[string]any{"type": "string", "description": "Model name/alias (flagship: claude-fable-5.2, gpt-6.2-astra, gemini-4-carbon; balanced: claude-opus-5.5, gpt-6.2-sol, gemini-4-neon; simple: claude-haiku-5.5, gpt-6-luna, gemini-4-hydrogen) or 'alt'."},
+					"caller_family":    map[string]any{"type": "string", "description": "Your own model family to exclude when model='alt' (anthropic, openai, google)."},
+					"tier":             map[string]any{"type": "string", "description": "Tier when model='alt': simple (ultra-cheap workhorse), balanced (default daily driver), or flagship (hardest reasoning)."},
+					"effort":           map[string]any{"type": "string", "description": "Reasoning effort: low, medium, or high (default and max cap: high; never xhigh/max/ultra)."},
+					"mode":             map[string]any{"type": "string", "description": "read (default, read-only) or write."},
+					"auth_mode":        map[string]any{"type": "string", "description": "Authentication mode: subscription (default, strips conflicting API keys), api-key, or auto (subscription-first)."},
+					"cwd":              map[string]any{"type": "string", "description": "Working directory for the delegated subagent."},
+					"worktree":         map[string]any{"type": "boolean", "description": "Isolate execution in a fresh git worktree (recommended for mode=write)."},
+					"timeout_sec":      map[string]any{"type": "integer", "description": "Total run timeout in seconds (default 600)."},
+					"idle_timeout_sec": map[string]any{"type": "integer", "description": "Idle stall timeout in seconds with 0 bytes of stdout/stderr output (default 180; 0 disables)."},
+					"retries":          map[string]any{"type": "integer", "description": "Fast transient failure or idle-stall retries per candidate (default 1; 0 disables)."},
+					"no_fallback":      map[string]any{"type": "boolean", "description": "Disable fallback backend/sibling self-healing."},
+					"allowed_tools":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional tool allowlist passed to Claude (--allowedTools, e.g. [\"Bash(git *)\", \"Read\"])."},
+					"strict_mcp":       map[string]any{"type": "boolean", "description": "Pass --strict-mcp-config to Claude (default false so configured MCP servers remain available)."},
+					"prompt":           map[string]any{"type": "string", "description": "Task instructions for the delegated subagent."},
 				},
 				"required": []string{"prompt"},
 			},
@@ -95,21 +96,22 @@ func mcpTools() []mcpToolDef {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"models":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Explicit model list. Omit or set alt_all=true to run across all alternative families."},
-					"alt_all":       map[string]any{"type": "boolean", "description": "Run across one model per alternative family (excluding caller_family)."},
-					"caller_family": map[string]any{"type": "string", "description": "Your own model family to exclude (anthropic, openai, google)."},
-					"tier":          map[string]any{"type": "string", "description": "simple (ultra-cheap workhorse), balanced (default), or flagship (hardest problems)."},
-					"effort":        map[string]any{"type": "string", "description": "Reasoning effort override (capped at high)."},
-					"mode":          map[string]any{"type": "string", "description": "read (default) or write."},
-					"auth_mode":     map[string]any{"type": "string", "description": "Authentication mode: subscription (default), api-key, or auto."},
-					"cwd":           map[string]any{"type": "string", "description": "Working directory."},
-					"worktree":      map[string]any{"type": "boolean", "description": "Give each model its own isolated git worktree."},
-					"timeout_sec":   map[string]any{"type": "integer", "description": "Per-model total timeout in seconds (default 600)."},
-					"retries":       map[string]any{"type": "integer", "description": "Fast transient failure retries per candidate (default 1; 0 disables)."},
-					"no_fallback":   map[string]any{"type": "boolean", "description": "Disable fallback backend/sibling self-healing."},
-					"allowed_tools": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional tool allowlist passed to Claude (--allowedTools)."},
-					"strict_mcp":    map[string]any{"type": "boolean", "description": "Pass --strict-mcp-config to Claude (default false so configured MCP servers remain available)."},
-					"prompt":        map[string]any{"type": "string", "description": "Prompt sent to all target models."},
+					"models":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Explicit model list. Omit or set alt_all=true to run across all alternative families."},
+					"alt_all":          map[string]any{"type": "boolean", "description": "Run across one model per alternative family (excluding caller_family)."},
+					"caller_family":    map[string]any{"type": "string", "description": "Your own model family to exclude (anthropic, openai, google)."},
+					"tier":             map[string]any{"type": "string", "description": "simple (ultra-cheap workhorse), balanced (default), or flagship (hardest problems)."},
+					"effort":           map[string]any{"type": "string", "description": "Reasoning effort override (capped at high)."},
+					"mode":             map[string]any{"type": "string", "description": "read (default) or write."},
+					"auth_mode":        map[string]any{"type": "string", "description": "Authentication mode: subscription (default), api-key, or auto."},
+					"cwd":              map[string]any{"type": "string", "description": "Working directory."},
+					"worktree":         map[string]any{"type": "boolean", "description": "Give each model its own isolated git worktree."},
+					"timeout_sec":      map[string]any{"type": "integer", "description": "Per-model total timeout in seconds (default 600)."},
+					"idle_timeout_sec": map[string]any{"type": "integer", "description": "Idle stall timeout in seconds with 0 bytes of stdout/stderr output (default 180; 0 disables)."},
+					"retries":          map[string]any{"type": "integer", "description": "Fast transient failure or idle-stall retries per candidate (default 1; 0 disables)."},
+					"no_fallback":      map[string]any{"type": "boolean", "description": "Disable fallback backend/sibling self-healing."},
+					"allowed_tools":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional tool allowlist passed to Claude (--allowedTools)."},
+					"strict_mcp":       map[string]any{"type": "boolean", "description": "Pass --strict-mcp-config to Claude (default false so configured MCP servers remain available)."},
+					"prompt":           map[string]any{"type": "string", "description": "Prompt sent to all target models."},
 				},
 				"required": []string{"prompt"},
 			},
@@ -121,9 +123,10 @@ func mcpTools() []mcpToolDef {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"run_id":      map[string]any{"type": "string", "description": "Run ID returned by delegate_run or delegate_fanout."},
-					"prompt":      map[string]any{"type": "string", "description": "Follow-up prompt."},
-					"timeout_sec": map[string]any{"type": "integer", "description": "Timeout in seconds (default 600)."},
+					"run_id":           map[string]any{"type": "string", "description": "Run ID returned by delegate_run or delegate_fanout."},
+					"prompt":           map[string]any{"type": "string", "description": "Follow-up prompt."},
+					"timeout_sec":      map[string]any{"type": "integer", "description": "Timeout in seconds (default 600)."},
+					"idle_timeout_sec": map[string]any{"type": "integer", "description": "Idle stall timeout in seconds with 0 bytes of stdout/stderr output (default 180; 0 disables)."},
 				},
 				"required": []string{"run_id", "prompt"},
 			},
@@ -366,20 +369,21 @@ func dispatchMCPTool(ctx context.Context, home, name string, rawArgs json.RawMes
 		return EffectiveModels(), false
 	case "delegate_run":
 		var a struct {
-			Model        string   `json:"model"`
-			CallerFamily string   `json:"caller_family"`
-			Tier         string   `json:"tier"`
-			Effort       string   `json:"effort"`
-			Mode         string   `json:"mode"`
-			AuthMode     string   `json:"auth_mode"`
-			Cwd          string   `json:"cwd"`
-			Worktree     bool     `json:"worktree"`
-			TimeoutSec   int      `json:"timeout_sec"`
-			Retries      *int     `json:"retries"`
-			NoFallback   bool     `json:"no_fallback"`
-			AllowedTools []string `json:"allowed_tools"`
-			StrictMCP    *bool    `json:"strict_mcp"`
-			Prompt       string   `json:"prompt"`
+			Model          string   `json:"model"`
+			CallerFamily   string   `json:"caller_family"`
+			Tier           string   `json:"tier"`
+			Effort         string   `json:"effort"`
+			Mode           string   `json:"mode"`
+			AuthMode       string   `json:"auth_mode"`
+			Cwd            string   `json:"cwd"`
+			Worktree       bool     `json:"worktree"`
+			TimeoutSec     int      `json:"timeout_sec"`
+			IdleTimeoutSec *int     `json:"idle_timeout_sec"`
+			Retries        *int     `json:"retries"`
+			NoFallback     bool     `json:"no_fallback"`
+			AllowedTools   []string `json:"allowed_tools"`
+			StrictMCP      *bool    `json:"strict_mcp"`
+			Prompt         string   `json:"prompt"`
 		}
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
 			return map[string]string{"error": err.Error()}, true
@@ -398,9 +402,17 @@ func dispatchMCPTool(ctx context.Context, home, name string, rawArgs json.RawMes
 			Cwd:          a.Cwd,
 			Worktree:     a.Worktree,
 			Timeout:      time.Duration(a.TimeoutSec) * time.Second,
+			Quiet:        true,
 			NoFallback:   a.NoFallback,
 			AllowedTools: a.AllowedTools,
 			Prompt:       a.Prompt,
+		}
+		if a.IdleTimeoutSec != nil {
+			if *a.IdleTimeoutSec < 0 {
+				return map[string]string{"error": fmt.Sprintf("idle_timeout_sec must be >= 0 (got %d)", *a.IdleTimeoutSec)}, true
+			}
+			runReq.IdleTimeout = time.Duration(*a.IdleTimeoutSec) * time.Second
+			runReq.IdleTimeoutSet = true
 		}
 		if a.Retries != nil {
 			runReq.Retries = *a.Retries
@@ -417,21 +429,22 @@ func dispatchMCPTool(ctx context.Context, home, name string, rawArgs json.RawMes
 		return rec, !rec.OK
 	case "delegate_fanout":
 		var a struct {
-			Models       []string `json:"models"`
-			AltAll       bool     `json:"alt_all"`
-			CallerFamily string   `json:"caller_family"`
-			Tier         string   `json:"tier"`
-			Effort       string   `json:"effort"`
-			Mode         string   `json:"mode"`
-			AuthMode     string   `json:"auth_mode"`
-			Cwd          string   `json:"cwd"`
-			Worktree     bool     `json:"worktree"`
-			TimeoutSec   int      `json:"timeout_sec"`
-			Retries      *int     `json:"retries"`
-			NoFallback   bool     `json:"no_fallback"`
-			AllowedTools []string `json:"allowed_tools"`
-			StrictMCP    *bool    `json:"strict_mcp"`
-			Prompt       string   `json:"prompt"`
+			Models         []string `json:"models"`
+			AltAll         bool     `json:"alt_all"`
+			CallerFamily   string   `json:"caller_family"`
+			Tier           string   `json:"tier"`
+			Effort         string   `json:"effort"`
+			Mode           string   `json:"mode"`
+			AuthMode       string   `json:"auth_mode"`
+			Cwd            string   `json:"cwd"`
+			Worktree       bool     `json:"worktree"`
+			TimeoutSec     int      `json:"timeout_sec"`
+			IdleTimeoutSec *int     `json:"idle_timeout_sec"`
+			Retries        *int     `json:"retries"`
+			NoFallback     bool     `json:"no_fallback"`
+			AllowedTools   []string `json:"allowed_tools"`
+			StrictMCP      *bool    `json:"strict_mcp"`
+			Prompt         string   `json:"prompt"`
 		}
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
 			return map[string]string{"error": err.Error()}, true
@@ -451,9 +464,17 @@ func dispatchMCPTool(ctx context.Context, home, name string, rawArgs json.RawMes
 			Cwd:          a.Cwd,
 			Worktree:     a.Worktree,
 			Timeout:      time.Duration(a.TimeoutSec) * time.Second,
+			Quiet:        true,
 			NoFallback:   a.NoFallback,
 			AllowedTools: a.AllowedTools,
 			Prompt:       a.Prompt,
+		}
+		if a.IdleTimeoutSec != nil {
+			if *a.IdleTimeoutSec < 0 {
+				return map[string]string{"error": fmt.Sprintf("idle_timeout_sec must be >= 0 (got %d)", *a.IdleTimeoutSec)}, true
+			}
+			fanReq.IdleTimeout = time.Duration(*a.IdleTimeoutSec) * time.Second
+			fanReq.IdleTimeoutSet = true
 		}
 		if a.Retries != nil {
 			fanReq.Retries = *a.Retries
@@ -470,14 +491,26 @@ func dispatchMCPTool(ctx context.Context, home, name string, rawArgs json.RawMes
 		return recs, false
 	case "delegate_resume":
 		var a struct {
-			RunID      string `json:"run_id"`
-			Prompt     string `json:"prompt"`
-			TimeoutSec int    `json:"timeout_sec"`
+			RunID          string `json:"run_id"`
+			Prompt         string `json:"prompt"`
+			TimeoutSec     int    `json:"timeout_sec"`
+			IdleTimeoutSec *int   `json:"idle_timeout_sec"`
 		}
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
 			return map[string]string{"error": err.Error()}, true
 		}
-		rec, err := ResumeRun(ctx, home, a.RunID, a.Prompt, time.Duration(a.TimeoutSec)*time.Second)
+		resumeOpts := ResumeOptions{
+			Timeout: time.Duration(a.TimeoutSec) * time.Second,
+			Quiet:   true,
+		}
+		if a.IdleTimeoutSec != nil {
+			if *a.IdleTimeoutSec < 0 {
+				return map[string]string{"error": fmt.Sprintf("idle_timeout_sec must be >= 0 (got %d)", *a.IdleTimeoutSec)}, true
+			}
+			resumeOpts.IdleTimeout = time.Duration(*a.IdleTimeoutSec) * time.Second
+			resumeOpts.IdleTimeoutSet = true
+		}
+		rec, err := ResumeRunWithOptions(ctx, home, a.RunID, a.Prompt, resumeOpts)
 		if err != nil {
 			return map[string]any{"error": err.Error(), "record": rec}, true
 		}

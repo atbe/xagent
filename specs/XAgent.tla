@@ -8,8 +8,9 @@ EXTENDS Naturals, FiniteSets
 \* - Universal high reasoning-effort cap
 \* - Read-mode git-status integrity tripwire across all backends
 \* - Isolated worktree creation and cleanup
-\* - Process-group reaping on cancel/timeout (no orphaned children)
-\* - Single outer total run budget (never reset per attempt; no timeout retries)
+\* - Process-group reaping on cancel/timeout/idle-stall (no orphaned children)
+\* - Single outer total run budget (never reset per attempt; no wall-clock timeout retries)
+\* - Idle-stall watchdog kills -pgid and retries only while retries & outer budget (>=30s) allow
 \* - Explicit --retries 0 honored (exactly 1 attempt)
 \* - Non-empty permission_denials always fail the run (never silent success)
 
@@ -179,6 +180,26 @@ TransientFail ==
                           requestedEffort, effectiveEffort, depth, retriesRequested,
                           attempt, repoMutated, permissionDenied>>
 
+\* Idle-stall watchdog (0 bytes stdout/stderr for idle_timeout): kill -pgid,
+\* consume budget tick, and retry ONLY while retries & remaining outer budget allow.
+IdleStallFail ==
+    /\ phase = "running"
+    /\ childAlive' = IF KillPgidOnStop THEN FALSE ELSE TRUE
+    /\ elapsed' = IF elapsed < TotalBudget THEN elapsed + 1 ELSE elapsed
+    /\ IF attempt < MaxTries /\ (elapsed + 1 < TotalBudget) THEN
+           /\ phase' = "planned"
+           /\ UNCHANGED <<callerFamily, targetFamily, authMode, subPresent,
+                          parentHasApiKey, childHasApiKey, authSourceUsed, mode,
+                          requestedEffort, effectiveEffort, depth, retriesRequested,
+                          attempt, worktreeActive, repoMutated, permissionDenied>>
+       ELSE
+           /\ phase' = "failed"
+           /\ worktreeActive' = FALSE
+           /\ UNCHANGED <<callerFamily, targetFamily, authMode, subPresent,
+                          parentHasApiKey, childHasApiKey, authSourceUsed, mode,
+                          requestedEffort, effectiveEffort, depth, retriesRequested,
+                          attempt, repoMutated, permissionDenied>>
+
 \* Wall-clock timeout: kill -pgid, consume remaining outer budget, and never retry
 TimeoutRun ==
     /\ phase = "running"
@@ -245,13 +266,14 @@ Next ==
     \/ StartAttempt
     \/ FinishChildOK
     \/ TransientFail
+    \/ IdleStallFail
     \/ TimeoutRun
     \/ CancelRun
     \/ VerifyRun
     \/ CleanupWorktree
     \/ Done
 
-Spec == Init /\ [][Next]_vars /\ WF_vars(PlanRun \/ StartAttempt \/ FinishChildOK \/ TransientFail \/ TimeoutRun \/ VerifyRun \/ CleanupWorktree)
+Spec == Init /\ [][Next]_vars /\ WF_vars(PlanRun \/ StartAttempt \/ FinishChildOK \/ TransientFail \/ IdleStallFail \/ TimeoutRun \/ VerifyRun \/ CleanupWorktree)
 
 \* ---- Safety Invariants ----
 

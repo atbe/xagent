@@ -56,57 +56,58 @@ type DailyBucket struct {
 // StatsReport is the full local analytics payload returned by `xagent stats --json`
 // and MCP tool `delegate_stats`. It never includes prompts, outputs, paths, or secrets.
 type StatsReport struct {
-	Window               string         `json:"window"`
-	GeneratedAt          time.Time      `json:"generated_at"`
-	FirstRunAt           *time.Time     `json:"first_run_at,omitempty"`
-	LastRunAt            *time.Time     `json:"last_run_at,omitempty"`
-	TotalRuns            int            `json:"total_runs"`
-	Succeeded            int            `json:"succeeded"`
-	Failed               int            `json:"failed"`
-	TimedOut             int            `json:"timed_out"`
-	Interrupted          int            `json:"interrupted"`
-	Running              int            `json:"running"`
-	SuccessRatePct       float64        `json:"success_rate_pct"`
-	TotalDurationMS      int64          `json:"total_duration_ms"`
-	AvgDurationMS        int64          `json:"avg_duration_ms"`
-	P50DurationMS        int64          `json:"p50_duration_ms"`
-	P90DurationMS        int64          `json:"p90_duration_ms"`
-	MaxDurationMS        int64          `json:"max_duration_ms"`
-	SubscriptionRuns     int            `json:"subscription_runs"`
-	APIKeyRuns           int            `json:"api_key_runs"`
-	SubscriptionSharePct float64        `json:"subscription_share_pct"`
-	RunsWithStrippedKeys int            `json:"runs_with_stripped_keys"`
-	TotalEnvVarsStripped int            `json:"total_env_vars_stripped"`
-	StrippedEnvVarCounts map[string]int `json:"stripped_env_var_counts,omitempty"`
-	ReadRuns             int            `json:"read_runs"`
-	WriteRuns            int            `json:"write_runs"`
-	WorktreeRuns         int            `json:"worktree_runs"`
-	FanoutRuns           int            `json:"fanout_runs"`
-	ResumeRuns           int            `json:"resume_runs"`
-	HealedRuns           int            `json:"healed_runs"`
-	TotalRetries         int            `json:"total_retries"`
-	SiblingFallbacks     int            `json:"sibling_fallbacks"`
-	CrossFamilyRuns      int            `json:"cross_family_runs"`
-	SameFamilyRuns       int            `json:"same_family_runs"`
-	CrossFamilySharePct  float64        `json:"cross_family_share_pct"`
-	ActiveDays           int            `json:"active_days"`
-	CurrentStreakDays    int            `json:"current_streak_days"`
-	LongestStreakDays    int            `json:"longest_streak_days"`
-	BusiestDay           string         `json:"busiest_day,omitempty"`
-	BusiestDayRuns       int            `json:"busiest_day_runs,omitempty"`
-	TotalInputTokens     int            `json:"total_input_tokens"`
-	TotalOutputTokens    int            `json:"total_output_tokens"`
-	TotalCachedTokens    int            `json:"total_cached_tokens"`
-	ReportedCostUSD      float64        `json:"reported_cost_usd"`
-	TotalPromptBytes     int            `json:"total_prompt_bytes"`
-	TotalOutputBytes     int            `json:"total_output_bytes"`
-	EstimatedTotalTokens int            `json:"estimated_total_tokens"`
-	ByFamily             []GroupStats   `json:"by_family"`
-	ByBackend            []GroupStats   `json:"by_backend"`
-	ByModel              []GroupStats   `json:"by_model"`
-	ByTier               []GroupStats   `json:"by_tier"`
-	CollabPairs          []CollabPair   `json:"collab_pairs"`
-	DailyActivity        []DailyBucket  `json:"daily_activity"`
+	Window                string         `json:"window"`
+	GeneratedAt           time.Time      `json:"generated_at"`
+	FirstRunAt            *time.Time     `json:"first_run_at,omitempty"`
+	LastRunAt             *time.Time     `json:"last_run_at,omitempty"`
+	TotalRuns             int            `json:"total_runs"`
+	Succeeded             int            `json:"succeeded"`
+	Failed                int            `json:"failed"`
+	TimedOut              int            `json:"timed_out"`
+	Interrupted           int            `json:"interrupted"`
+	Running               int            `json:"running"`
+	SuccessRatePct        float64        `json:"success_rate_pct"`
+	TotalDurationMS       int64          `json:"total_duration_ms"`
+	AvgDurationMS         int64          `json:"avg_duration_ms"`
+	P50DurationMS         int64          `json:"p50_duration_ms"`
+	P90DurationMS         int64          `json:"p90_duration_ms"`
+	MaxDurationMS         int64          `json:"max_duration_ms"`
+	SubscriptionRuns      int            `json:"subscription_runs"`
+	APIKeyRuns            int            `json:"api_key_runs"`
+	SubscriptionSharePct  float64        `json:"subscription_share_pct"`
+	RunsWithStrippedKeys  int            `json:"runs_with_stripped_keys"`
+	TotalEnvVarsStripped  int            `json:"total_env_vars_stripped"`
+	StrippedEnvVarCounts  map[string]int `json:"stripped_env_var_counts,omitempty"`
+	ReadRuns              int            `json:"read_runs"`
+	WriteRuns             int            `json:"write_runs"`
+	WorktreeRuns          int            `json:"worktree_runs"`
+	FanoutRuns            int            `json:"fanout_runs"`
+	ResumeRuns            int            `json:"resume_runs"`
+	HealedRuns            int            `json:"healed_runs"`
+	TotalRetries          int            `json:"total_retries"`
+	SiblingFallbacks      int            `json:"sibling_fallbacks"`
+	CrossFamilyRuns       int            `json:"cross_family_runs"`
+	SameFamilyRuns        int            `json:"same_family_runs"`
+	CrossFamilySharePct   float64        `json:"cross_family_share_pct"`
+	ActiveDays            int            `json:"active_days"`
+	CurrentStreakDays     int            `json:"current_streak_days"`
+	LongestStreakDays     int            `json:"longest_streak_days"`
+	BusiestDay            string         `json:"busiest_day,omitempty"`
+	BusiestDayRuns        int            `json:"busiest_day_runs,omitempty"`
+	TotalInputTokens      int            `json:"total_input_tokens"`
+	TotalOutputTokens     int            `json:"total_output_tokens"`
+	TotalCachedTokens     int            `json:"total_cached_tokens"`
+	ReportedCostUSD       float64        `json:"reported_cost_usd"`
+	EstAPISpendAvoidedUSD float64        `json:"est_api_spend_avoided_usd"`
+	TotalPromptBytes      int            `json:"total_prompt_bytes"`
+	TotalOutputBytes      int            `json:"total_output_bytes"`
+	EstimatedTotalTokens  int            `json:"estimated_total_tokens"`
+	ByFamily              []GroupStats   `json:"by_family"`
+	ByBackend             []GroupStats   `json:"by_backend"`
+	ByModel               []GroupStats   `json:"by_model"`
+	ByTier                []GroupStats   `json:"by_tier"`
+	CollabPairs           []CollabPair   `json:"collab_pairs"`
+	DailyActivity         []DailyBucket  `json:"daily_activity"`
 }
 
 // ParseSinceWindow parses --since values: "all", "", "24h", "7d", "30d", "90d", Go durations, or YYYY-MM-DD.
@@ -196,6 +197,57 @@ func percentileSorted(sorted []int64, q float64) int64 {
 
 func round1(v float64) float64 {
 	return math.Round(v*10) / 10
+}
+
+func round4(v float64) float64 {
+	return math.Round(v*10000) / 10000
+}
+
+// EstimateRunAPICostUSD estimates the equivalent pay-per-token API list cost for a run
+// using numeric per-1M pricing on ModelSpec (with byte-based fallback when token usage
+// was not emitted by the backend).
+func EstimateRunAPICostUSD(r *RunRecord) float64 {
+	if r == nil {
+		return 0
+	}
+	spec, _, err := ResolveModel(r.Canonical)
+	hasModelPricing := err == nil && (spec.InputPricePer1M > 0 || spec.OutputPricePer1M > 0)
+
+	hasUsageTokens := r.Usage.InputTokens > 0 || r.Usage.OutputTokens > 0 || r.Usage.CachedTokens > 0
+	if hasModelPricing && hasUsageTokens {
+		uncachedIn := r.Usage.InputTokens
+		cachedIn := r.Usage.CachedTokens
+		// Codex reports total input_tokens inclusive of cached_input_tokens.
+		if r.Backend == BackendCodex && cachedIn > 0 && cachedIn <= uncachedIn {
+			uncachedIn -= cachedIn
+		}
+		cachedRate := spec.CachedPricePer1M
+		if cachedRate == 0 && spec.InputPricePer1M > 0 {
+			cachedRate = spec.InputPricePer1M * 0.10
+		}
+		cost := (float64(uncachedIn)*spec.InputPricePer1M +
+			float64(cachedIn)*cachedRate +
+			float64(r.Usage.OutputTokens)*spec.OutputPricePer1M) / 1_000_000.0
+		if cost > 0 {
+			return cost
+		}
+	}
+	if r.Usage.TotalCostUSD > 0 {
+		return r.Usage.TotalCostUSD
+	}
+	if hasModelPricing {
+		pBytes := r.PromptBytes
+		oBytes := r.OutputBytes
+		if oBytes == 0 && len(r.Output) > 0 {
+			oBytes = len(r.Output)
+		}
+		if pBytes > 0 || oBytes > 0 {
+			inTok := float64((pBytes + 3) / 4)
+			outTok := float64((oBytes + 3) / 4)
+			return (inTok*spec.InputPricePer1M + outTok*spec.OutputPricePer1M) / 1_000_000.0
+		}
+	}
+	return 0
 }
 
 // ComputeStats aggregates local RunRecords into a disaggregated, privacy-safe StatsReport.
@@ -348,6 +400,9 @@ func ComputeStats(recs []*RunRecord, opts StatsOptions) StatsReport {
 		} else if pBytes+oBytes > 0 {
 			report.EstimatedTotalTokens += (pBytes + oBytes + 3) / 4
 		}
+		if isSub {
+			report.EstAPISpendAvoidedUSD += EstimateRunAPICostUSD(r)
+		}
 
 		// Resolve tier if missing from older meta.json records.
 		tier := r.Tier
@@ -432,6 +487,7 @@ func ComputeStats(recs []*RunRecord, opts StatsOptions) StatsReport {
 	if len(report.StrippedEnvVarCounts) == 0 {
 		report.StrippedEnvVarCounts = nil
 	}
+	report.EstAPISpendAvoidedUSD = round4(report.EstAPISpendAvoidedUSD)
 
 	report.ByFamily = finalizeGroups(byFamily)
 	report.ByBackend = finalizeGroups(byBackend)
@@ -600,23 +656,25 @@ func FormatStatsCard(r StatsReport, share bool, color bool) string {
 		cBold, cReset, r.ActiveDays)
 	writeLine(kpi1Plain, kpi1Styled)
 
-	// Row 2: Billing shield & tokens
+	// Row 2: Billing shield & estimated API spend avoided
 	subLabel := fmt.Sprintf("%.0f%% sub", r.SubscriptionSharePct)
-	kpi2Plain := fmt.Sprintf("Auth: %-8s  API keys stripped: %-3d  Volume: %s tok",
-		subLabel, r.TotalEnvVarsStripped, formatCompactInt(r.EstimatedTotalTokens))
-	kpi2Styled := fmt.Sprintf("%sAuth:%s %s%-8s%s  %sAPI keys stripped:%s %s%-3d%s  %sVolume:%s %s tok",
+	avoidedStr := formatEstUSD(r.EstAPISpendAvoidedUSD)
+	kpi2Plain := fmt.Sprintf("Auth: %-8s  Keys stripped: %-3d  Est. API avoided: %s",
+		subLabel, r.TotalEnvVarsStripped, avoidedStr)
+	kpi2Styled := fmt.Sprintf("%sAuth:%s %s%-8s%s  %sKeys stripped:%s %s%-3d%s  %sEst. API avoided:%s %s%s%s",
 		cBold, cReset, cGreen, subLabel, cReset,
 		cBold, cReset, cCyan, r.TotalEnvVarsStripped, cReset,
-		cBold, cReset, formatCompactInt(r.EstimatedTotalTokens))
+		cBold, cReset, cGreen, avoidedStr, cReset)
 	writeLine(kpi2Plain, kpi2Styled)
 
-	// Row 3: Latency & modes
-	kpi3Plain := fmt.Sprintf("Latency p50/p90/max: %s / %s / %s  Read:%d Write:%d WT:%d",
+	// Row 3: Latency, volume & modes
+	kpi3Plain := fmt.Sprintf("p50/p90/max: %s/%s/%s  Tok: %s  R:%d W:%d WT:%d",
 		formatDurationMS(r.P50DurationMS), formatDurationMS(r.P90DurationMS), formatDurationMS(r.MaxDurationMS),
-		r.ReadRuns, r.WriteRuns, r.WorktreeRuns)
-	kpi3Styled := fmt.Sprintf("%sLatency%s p50/p90/max: %s / %s / %s  %sRead:%s%d %sWrite:%s%d %sWT:%s%d",
+		formatCompactInt(r.EstimatedTotalTokens), r.ReadRuns, r.WriteRuns, r.WorktreeRuns)
+	kpi3Styled := fmt.Sprintf("%sp50/p90/max:%s %s/%s/%s  %sTok:%s %s  %sR:%s%d %sW:%s%d %sWT:%s%d",
 		cBold, cReset,
 		formatDurationMS(r.P50DurationMS), formatDurationMS(r.P90DurationMS), formatDurationMS(r.MaxDurationMS),
+		cBold, cReset, formatCompactInt(r.EstimatedTotalTokens),
 		cDim, cReset, r.ReadRuns, cDim, cReset, r.WriteRuns, cDim, cReset, r.WorktreeRuns)
 	writeLine(kpi3Plain, kpi3Styled)
 
@@ -737,8 +795,8 @@ func RenderStatsSVG(r StatsReport) string {
 	}
 	tiles := []tile{
 		{"DELEGATIONS", strconv.Itoa(r.TotalRuns), fmt.Sprintf("%.1f%% passed", r.SuccessRatePct), false},
-		{"SUBSCRIPTION", fmt.Sprintf("%.0f%%", r.SubscriptionSharePct), fmt.Sprintf("%d API keys stripped", r.TotalEnvVarsStripped), true},
-		{"CROSS-FAMILY", fmt.Sprintf("%.0f%%", r.CrossFamilySharePct), fmt.Sprintf("%d fanout · %d WT", r.FanoutRuns, r.WorktreeRuns), false},
+		{"SUBSCRIPTION", fmt.Sprintf("%.0f%%", r.SubscriptionSharePct), fmt.Sprintf("%d keys stripped", r.TotalEnvVarsStripped), true},
+		{"API SPEND AVOIDED", formatEstUSD(r.EstAPISpendAvoidedUSD), fmt.Sprintf("%.0f%% cross-family", r.CrossFamilySharePct), false},
 		{"P50 / P90", formatDurationMS(r.P50DurationMS), fmt.Sprintf("p90 %s · %s tok", formatDurationMS(r.P90DurationMS), formatCompactInt(r.EstimatedTotalTokens)), false},
 	}
 	for i, t := range tiles {
@@ -877,6 +935,19 @@ func formatDurationMS(ms int64) string {
 	min := int(sec) / 60
 	rem := int(sec) % 60
 	return fmt.Sprintf("%dm%ds", min, rem)
+}
+
+func formatEstUSD(v float64) string {
+	switch {
+	case v <= 0:
+		return "$0.00"
+	case v < 0.01:
+		return "<$0.01"
+	case v >= 1000:
+		return fmt.Sprintf("~$%.0f", v)
+	default:
+		return fmt.Sprintf("~$%.2f", v)
+	}
 }
 
 func formatCompactInt(n int) string {

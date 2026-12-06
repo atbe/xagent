@@ -18,15 +18,15 @@
   <circle cx="225" cy="89.5" r="3" fill="#10b981"/>
   <text x="233" y="93" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.8">SUBSCRIPTION</text>
   <text x="222" y="121" fill="#fafafa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" letter-spacing="-0.5">100%</text>
-  <text x="222" y="139" fill="#a1a1aa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.8">196 API keys stripped</text>
+  <text x="222" y="139" fill="#a1a1aa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.8">142 keys stripped</text>
   <rect x="388" y="72" width="166" height="78" rx="8" fill="#111114" stroke="#27272a" stroke-width="1"/>
-  <text x="402" y="93" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.8">CROSS-FAMILY</text>
-  <text x="402" y="121" fill="#fafafa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" letter-spacing="-0.5">100%</text>
-  <text x="402" y="139" fill="#a1a1aa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.8">36 fanout · 21 WT</text>
+  <text x="402" y="93" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.8">API SPEND AVOIDED</text>
+  <text x="402" y="121" fill="#fafafa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" letter-spacing="-0.5">~$9.74</text>
+  <text x="402" y="139" fill="#a1a1aa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.8">100% cross-family</text>
   <rect x="568" y="72" width="166" height="78" rx="8" fill="#111114" stroke="#27272a" stroke-width="1"/>
   <text x="582" y="93" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.8">P50 / P90</text>
-  <text x="582" y="121" fill="#fafafa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" letter-spacing="-0.5">17.8s</text>
-  <text x="582" y="139" fill="#a1a1aa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.8">p90 27.4s · 110.0k tok</text>
+  <text x="582" y="121" fill="#fafafa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="22" font-weight="700" letter-spacing="-0.5">22.2s</text>
+  <text x="582" y="139" fill="#a1a1aa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.8">p90 28.7s · 2.4M tok</text>
   <rect x="28" y="166" width="344" height="150" rx="8" fill="#111114" stroke="#27272a" stroke-width="1"/>
   <text x="44" y="188" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.8">TOP MODELS</text>
   <text x="44" y="213" fill="#e4e4e7" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11">gpt-6.2-sol</text>
@@ -47,20 +47,20 @@
   <text x="356" y="291" text-anchor="end" fill="#a1a1aa" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11">18</text>
   <rect x="388" y="166" width="344" height="150" rx="8" fill="#111114" stroke="#27272a" stroke-width="1"/>
   <text x="404" y="188" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.8">14-DAY ACTIVITY</text>
-  <rect x="410" y="261" width="14" height="25" rx="2" fill="#e4e4e7"/>
-  <rect x="432" y="240" width="14" height="46" rx="2" fill="#e4e4e7"/>
-  <rect x="454" y="252" width="14" height="34" rx="2" fill="#e4e4e7"/>
-  <rect x="476" y="227" width="14" height="59" rx="2" fill="#e4e4e7"/>
+  <rect x="410" y="267" width="14" height="19" rx="2" fill="#e4e4e7"/>
+  <rect x="432" y="248" width="14" height="38" rx="2" fill="#e4e4e7"/>
+  <rect x="454" y="259" width="14" height="27" rx="2" fill="#e4e4e7"/>
+  <rect x="476" y="237" width="14" height="49" rx="2" fill="#e4e4e7"/>
   <rect x="498" y="283" width="14" height="3" rx="2" fill="#1c1c21"/>
-  <rect x="520" y="248" width="14" height="38" rx="2" fill="#e4e4e7"/>
-  <rect x="542" y="235" width="14" height="51" rx="2" fill="#e4e4e7"/>
-  <rect x="564" y="256" width="14" height="30" rx="2" fill="#e4e4e7"/>
-  <rect x="586" y="223" width="14" height="63" rx="2" fill="#e4e4e7"/>
-  <rect x="608" y="244" width="14" height="42" rx="2" fill="#e4e4e7"/>
-  <rect x="630" y="231" width="14" height="55" rx="2" fill="#e4e4e7"/>
-  <rect x="652" y="210" width="14" height="76" rx="2" fill="#e4e4e7"/>
-  <rect x="674" y="240" width="14" height="46" rx="2" fill="#e4e4e7"/>
-  <rect x="696" y="252" width="14" height="34" rx="2" fill="#e4e4e7"/>
+  <rect x="520" y="256" width="14" height="30" rx="2" fill="#e4e4e7"/>
+  <rect x="542" y="244" width="14" height="42" rx="2" fill="#e4e4e7"/>
+  <rect x="564" y="263" width="14" height="23" rx="2" fill="#e4e4e7"/>
+  <rect x="586" y="233" width="14" height="53" rx="2" fill="#e4e4e7"/>
+  <rect x="608" y="252" width="14" height="34" rx="2" fill="#e4e4e7"/>
+  <rect x="630" y="240" width="14" height="46" rx="2" fill="#e4e4e7"/>
+  <rect x="652" y="221" width="14" height="65" rx="2" fill="#e4e4e7"/>
+  <rect x="674" y="248" width="14" height="38" rx="2" fill="#e4e4e7"/>
+  <rect x="696" y="210" width="14" height="76" rx="2" fill="#e4e4e7"/>
   <text x="410" y="304" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="10">streak: 9d (best 9d) · active days: 13</text>
   <text x="28" y="340" fill="#71717a" font-family="'SFMono-Regular', ui-monospace, Menlo, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="10">github.com/atbe/xagent&#160;&#160;·&#160;&#160;100% local analytics&#160;&#160;·&#160;&#160;zero telemetry</text>
 </svg>

@@ -43,15 +43,17 @@ type BackendHealth struct {
 	APIKeyEnvVars      []string   `json:"api_key_env_vars,omitempty"`
 	WillStripInSubMode []string   `json:"will_strip_in_sub_mode,omitempty"`
 	MCPRegistered      bool       `json:"mcp_registered"`
+	Remediation        string     `json:"remediation,omitempty"`
 }
 
 type MCPHostStatus struct {
-	Host       Backend `json:"host"`
-	Installed  bool    `json:"installed"`
-	BinPath    string  `json:"bin_path,omitempty"`
-	ConfigPath string  `json:"config_path,omitempty"`
-	Registered bool    `json:"registered"`
-	Role       string  `json:"role"` // "backend+mcp-host" or "mcp-host"
+	Host        Backend `json:"host"`
+	Installed   bool    `json:"installed"`
+	BinPath     string  `json:"bin_path,omitempty"`
+	ConfigPath  string  `json:"config_path,omitempty"`
+	Registered  bool    `json:"registered"`
+	Role        string  `json:"role"` // "backend+mcp-host" or "mcp-host"
+	Remediation string  `json:"remediation,omitempty"`
 }
 
 // ExtraBinDirs returns common macOS/Linux CLI locations missed by non-login shells
@@ -191,6 +193,9 @@ func CheckBackendHealthWithAuth(home string, deep bool, explicitAuthMode string,
 			h.AuthNote = authErr.Error()
 		}
 		h.Available = h.BinPath != "" && h.AuthOK
+		if !h.Available {
+			h.Remediation = BackendRemediationHint(h.Backend, h.BinPath == "", h.AuthMode)
+		}
 		return h
 	}
 
@@ -335,7 +340,7 @@ func CheckMCPHosts(home string, health map[Backend]BackendHealth) []MCPHostStatu
 	ocBin, ocFound := FindBinary("opencode", home)
 	ocCfg := ResolveOpenCodeConfigPath(home)
 	ocReg := fileContains(ocCfg, `"xagent"`)
-	return []MCPHostStatus{
+	hosts := []MCPHostStatus{
 		{
 			Host:       BackendClaude,
 			Installed:  health[BackendClaude].BinPath != "",
@@ -368,6 +373,48 @@ func CheckMCPHosts(home string, health map[Backend]BackendHealth) []MCPHostStatu
 			Registered: ocReg,
 			Role:       "mcp-host",
 		},
+	}
+	for i := range hosts {
+		if hosts[i].Installed && !hosts[i].Registered {
+			hosts[i].Remediation = fmt.Sprintf("xagent install-mcp --targets=%s", hosts[i].Host)
+		}
+	}
+	return hosts
+}
+
+// BackendRemediationHint returns an exact copy-paste command to fix a missing CLI or auth failure.
+func BackendRemediationHint(b Backend, missingBin bool, mode AuthMode) string {
+	if missingBin {
+		switch b {
+		case BackendClaude:
+			return "npm install -g @anthropic-ai/claude-code"
+		case BackendCodex:
+			return "npm install -g @openai/codex"
+		case BackendAgy:
+			return "install agy CLI and add it to PATH"
+		default:
+			return fmt.Sprintf("install %s CLI and add it to PATH", b)
+		}
+	}
+	if mode == AuthModeAPIKey {
+		switch b {
+		case BackendClaude:
+			return "export ANTHROPIC_API_KEY=<your-key>"
+		case BackendCodex:
+			return "export OPENAI_API_KEY=<your-key>"
+		case BackendAgy:
+			return "export GEMINI_API_KEY=<your-key>"
+		}
+	}
+	switch b {
+	case BackendClaude:
+		return "claude auth login"
+	case BackendCodex:
+		return "codex login"
+	case BackendAgy:
+		return "agy"
+	default:
+		return fmt.Sprintf("authenticate %s CLI", b)
 	}
 }
 
@@ -857,6 +904,7 @@ type ProbeResult struct {
 	DurationMS        int64      `json:"duration_ms"`
 	Output            string     `json:"output,omitempty"`
 	Error             string     `json:"error,omitempty"`
+	Remediation       string     `json:"remediation,omitempty"`
 }
 
 // ProbeBackends executes a minimal live read-only prompt against each execution backend
@@ -930,7 +978,9 @@ func ProbeBackends(ctx context.Context, home string, explicitAuthMode string, ti
 				AuthMode:   string(reqMode),
 				Prompt:     "Reply with exactly: OK",
 				Timeout:    timeout,
-				Retries:    -1,
+				Quiet:      true,
+				Retries:    0,
+				RetriesSet: true,
 				NoFallback: true,
 				BaseEnv:    probeEnv,
 			})
@@ -943,6 +993,7 @@ func ProbeBackends(ctx context.Context, home string, explicitAuthMode string, ti
 					AuthModeRequested: reqMode,
 					DurationMS:        elapsed,
 					Error:             runErr.Error(),
+					Remediation:       BackendRemediationHint(t.backend, strings.Contains(runErr.Error(), "not found on PATH"), reqMode),
 				}
 				if rec != nil {
 					res.AuthSourceUsed = rec.AuthSourceUsed
@@ -956,6 +1007,10 @@ func ProbeBackends(ctx context.Context, home string, explicitAuthMode string, ti
 			if len(outSnippet) > 120 {
 				outSnippet = outSnippet[:120] + "..."
 			}
+			rem := ""
+			if !rec.OK {
+				rem = BackendRemediationHint(t.backend, false, reqMode)
+			}
 			results[idx] = ProbeResult{
 				Backend:           t.backend,
 				Model:             rec.Canonical,
@@ -966,6 +1021,7 @@ func ProbeBackends(ctx context.Context, home string, explicitAuthMode string, ti
 				DurationMS:        elapsed,
 				Output:            outSnippet,
 				Error:             rec.Error,
+				Remediation:       rem,
 			}
 		}(i, tgt)
 	}
