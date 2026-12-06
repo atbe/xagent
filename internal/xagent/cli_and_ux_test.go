@@ -432,13 +432,14 @@ func TestCLIEndToEndLifecycleAndMCPDispatch(t *testing.T) {
 	}
 
 	// 4. MCP tool dispatch across all 8 tools + error branches
-	if _, isErr := dispatchMCPTool(home, "delegate_doctor", json.RawMessage(`{"probe":true}`)); isErr {
+	ctx := context.Background()
+	if _, isErr := dispatchMCPTool(ctx, home, "delegate_doctor", json.RawMessage(`{"probe":true}`)); isErr {
 		t.Fatalf("MCP delegate_doctor --probe failed")
 	}
-	if _, isErr := dispatchMCPTool(home, "delegate_doctor", json.RawMessage(`{"auth_mode":"bogus"}`)); !isErr {
+	if _, isErr := dispatchMCPTool(ctx, home, "delegate_doctor", json.RawMessage(`{"auth_mode":"bogus"}`)); !isErr {
 		t.Fatalf("expected error for bogus auth_mode in delegate_doctor")
 	}
-	if _, isErr := dispatchMCPTool(home, "delegate_models", nil); isErr {
+	if _, isErr := dispatchMCPTool(ctx, home, "delegate_models", nil); isErr {
 		t.Fatalf("MCP delegate_models failed")
 	}
 	mcpRunArgs, _ := json.Marshal(map[string]any{
@@ -447,7 +448,7 @@ func TestCLIEndToEndLifecycleAndMCPDispatch(t *testing.T) {
 		"cwd":    workdir,
 		"prompt": "mcp run test",
 	})
-	mcpRunRes, isErr := dispatchMCPTool(home, "delegate_run", mcpRunArgs)
+	mcpRunRes, isErr := dispatchMCPTool(ctx, home, "delegate_run", mcpRunArgs)
 	if isErr {
 		t.Fatalf("MCP delegate_run failed: %+v", mcpRunRes)
 	}
@@ -456,7 +457,7 @@ func TestCLIEndToEndLifecycleAndMCPDispatch(t *testing.T) {
 		"run_id": mcpRec.RunID,
 		"prompt": "mcp resume test",
 	})
-	if _, isErr := dispatchMCPTool(home, "delegate_resume", mcpResumeArgs); isErr {
+	if _, isErr := dispatchMCPTool(ctx, home, "delegate_resume", mcpResumeArgs); isErr {
 		t.Fatalf("MCP delegate_resume failed")
 	}
 	mcpFanoutArgs, _ := json.Marshal(map[string]any{
@@ -466,34 +467,34 @@ func TestCLIEndToEndLifecycleAndMCPDispatch(t *testing.T) {
 		"cwd":           workdir,
 		"prompt":        "mcp fanout test",
 	})
-	if _, isErr := dispatchMCPTool(home, "delegate_fanout", mcpFanoutArgs); isErr {
+	if _, isErr := dispatchMCPTool(ctx, home, "delegate_fanout", mcpFanoutArgs); isErr {
 		t.Fatalf("MCP delegate_fanout failed")
 	}
-	if _, isErr := dispatchMCPTool(home, "delegate_list", json.RawMessage(`{"limit":5}`)); isErr {
+	if _, isErr := dispatchMCPTool(ctx, home, "delegate_list", json.RawMessage(`{"limit":5}`)); isErr {
 		t.Fatalf("MCP delegate_list failed")
 	}
 	mcpShowArgs, _ := json.Marshal(map[string]any{"run_id": mcpRec.RunID})
-	if _, isErr := dispatchMCPTool(home, "delegate_show", mcpShowArgs); isErr {
+	if _, isErr := dispatchMCPTool(ctx, home, "delegate_show", mcpShowArgs); isErr {
 		t.Fatalf("MCP delegate_show failed")
 	}
 	mcpCleanupArgs, _ := json.Marshal(map[string]any{"run_id": mcpRec.RunID})
-	if _, isErr := dispatchMCPTool(home, "delegate_cleanup", mcpCleanupArgs); isErr {
+	if _, isErr := dispatchMCPTool(ctx, home, "delegate_cleanup", mcpCleanupArgs); isErr {
 		t.Fatalf("MCP delegate_cleanup failed")
 	}
-	if _, isErr := dispatchMCPTool(home, "delegate_unknown", nil); !isErr {
+	if _, isErr := dispatchMCPTool(ctx, home, "delegate_unknown", nil); !isErr {
 		t.Fatalf("expected error for unknown MCP tool")
 	}
 
 	// Test handleMCPRequest JSON-RPC envelope (initialize, tools/list, tools/call, unknown method).
-	initResp := handleMCPRequest(home, rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "initialize"})
+	initResp := handleMCPRequest(ctx, home, rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "initialize"})
 	if initResp.Error != nil {
 		t.Fatalf("MCP initialize error: %+v", initResp.Error)
 	}
-	listResp := handleMCPRequest(home, rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("2"), Method: "tools/list"})
+	listResp := handleMCPRequest(ctx, home, rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("2"), Method: "tools/list"})
 	if listResp.Error != nil {
 		t.Fatalf("MCP tools/list error: %+v", listResp.Error)
 	}
-	callResp := handleMCPRequest(home, rpcRequest{
+	callResp := handleMCPRequest(ctx, home, rpcRequest{
 		JSONRPC: "2.0",
 		ID:      json.RawMessage("3"),
 		Method:  "tools/call",
@@ -502,7 +503,7 @@ func TestCLIEndToEndLifecycleAndMCPDispatch(t *testing.T) {
 	if callResp.Error != nil {
 		t.Fatalf("MCP tools/call error: %+v", callResp.Error)
 	}
-	unknownResp := handleMCPRequest(home, rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("4"), Method: "nope/method"})
+	unknownResp := handleMCPRequest(ctx, home, rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("4"), Method: "nope/method"})
 	if unknownResp.Error == nil || unknownResp.Error.Code != -32601 {
 		t.Fatalf("expected -32601 for unknown method, got %+v", unknownResp)
 	}

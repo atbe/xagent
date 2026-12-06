@@ -27,6 +27,16 @@ const (
 
 	// MaxInlineAgyPromptBytes prevents hitting OS ARG_MAX on agy --print=<prompt>.
 	MaxInlineAgyPromptBytes = 32 * 1024
+
+	// MinRetryRemainingBudget is the minimum remaining total run budget required
+	// before retrying a fast transient error.
+	MinRetryRemainingBudget = 30 * time.Second
+
+	// claudeReadDisallowedTools blocks file editing tools in headless Claude read mode.
+	claudeReadDisallowedTools = "Edit,Write,NotebookEdit"
+
+	// claudeAutoRejectMaxDuration bounds what counts as a fast CLI/plan rejection of --permission-mode auto.
+	claudeAutoRejectMaxDuration = 15 * time.Second
 )
 
 func ParseMode(raw string) (ExecMode, error) {
@@ -53,8 +63,12 @@ type RunRequest struct {
 	UnsafeYolo   bool
 	CodexProfile string
 	Timeout      time.Duration
-	Retries      int  // retries per candidate on transient errors (default 1 when 0; negative disables)
-	NoFallback   bool // disable fallback backend / intra-family sibling self-healing
+	Retries      int      // retries per candidate on fast transient errors (default 1 when unset; 0 disables when RetriesSet=true)
+	RetriesSet   bool     // true when Retries was explicitly configured (allows Retries=0 -> 1 attempt)
+	NoFallback   bool     // disable fallback backend / intra-family sibling self-healing
+	AllowedTools []string // optional tool allowlist passed to Claude (--allowedTools)
+	StrictMCP    bool     // opt-in --strict-mcp-config for Claude (default false)
+	StrictMCPSet bool     // true when StrictMCP was explicitly configured
 	ResumeID     string
 	ParentRunID  string
 	IsFanout     bool
@@ -75,43 +89,45 @@ type AttemptRecord struct {
 }
 
 type RunRecord struct {
-	RunID             string          `json:"run_id"`
-	Status            string          `json:"status"` // running, completed, failed, timed_out, interrupted
-	PID               int             `json:"pid,omitempty"`
-	CreatedAt         time.Time       `json:"created_at"`
-	UpdatedAt         time.Time       `json:"updated_at"`
-	Canonical         string          `json:"canonical_model"`
-	NativeModel       string          `json:"native_model"`
-	Family            Family          `json:"family"`
-	Tier              Tier            `json:"tier,omitempty"`
-	Backend           Backend         `json:"backend"`
-	Effort            string          `json:"effort"`
-	Mode              ExecMode        `json:"mode"`
-	IsFanout          bool            `json:"is_fanout,omitempty"`
-	IsResume          bool            `json:"is_resume,omitempty"`
-	PromptBytes       int             `json:"prompt_bytes,omitempty"`
-	OutputBytes       int             `json:"output_bytes,omitempty"`
-	AuthModeRequested AuthMode        `json:"auth_mode_requested"`
-	AuthSourceUsed    AuthSource      `json:"auth_source_used,omitempty"`
-	StrippedEnvVars   []string        `json:"stripped_env_vars,omitempty"`
-	Cwd               string          `json:"cwd"`
-	ExecDir           string          `json:"exec_dir"`
-	Worktree          *WorktreeInfo   `json:"worktree,omitempty"`
-	SessionID         string          `json:"session_id,omitempty"`
-	ExitCode          int             `json:"exit_code"`
-	DurationMS        int64           `json:"duration_ms"`
-	OK                bool            `json:"ok"`
-	Healed            bool            `json:"healed,omitempty"`
-	Attempts          []AttemptRecord `json:"attempts,omitempty"`
-	Error             string          `json:"error,omitempty"`
-	Usage             UsageSummary    `json:"usage,omitempty"`
-	Output            string          `json:"output"`
-	GitStatus         string          `json:"git_status,omitempty"`
-	GitDiffStat       string          `json:"git_diff_stat,omitempty"`
-	ArtifactsDir      string          `json:"artifacts_dir"`
-	ParentRunID       string          `json:"parent_run_id,omitempty"`
-	CallerCLI         Backend         `json:"caller_cli,omitempty"`
-	CallerFamily      Family          `json:"caller_family,omitempty"`
+	RunID             string             `json:"run_id"`
+	Status            string             `json:"status"` // running, completed, failed, timed_out, interrupted
+	PID               int                `json:"pid,omitempty"`
+	CreatedAt         time.Time          `json:"created_at"`
+	UpdatedAt         time.Time          `json:"updated_at"`
+	Canonical         string             `json:"canonical_model"`
+	NativeModel       string             `json:"native_model"`
+	Family            Family             `json:"family"`
+	Tier              Tier               `json:"tier,omitempty"`
+	Backend           Backend            `json:"backend"`
+	Effort            string             `json:"effort"`
+	Mode              ExecMode           `json:"mode"`
+	IsFanout          bool               `json:"is_fanout,omitempty"`
+	IsResume          bool               `json:"is_resume,omitempty"`
+	PromptBytes       int                `json:"prompt_bytes,omitempty"`
+	OutputBytes       int                `json:"output_bytes,omitempty"`
+	AuthModeRequested AuthMode           `json:"auth_mode_requested"`
+	AuthSourceUsed    AuthSource         `json:"auth_source_used,omitempty"`
+	StrippedEnvVars   []string           `json:"stripped_env_vars,omitempty"`
+	Cwd               string             `json:"cwd"`
+	ExecDir           string             `json:"exec_dir"`
+	Worktree          *WorktreeInfo      `json:"worktree,omitempty"`
+	SessionID         string             `json:"session_id,omitempty"`
+	ExitCode          int                `json:"exit_code"`
+	DurationMS        int64              `json:"duration_ms"`
+	OK                bool               `json:"ok"`
+	Healed            bool               `json:"healed,omitempty"`
+	Attempts          []AttemptRecord    `json:"attempts,omitempty"`
+	Error             string             `json:"error,omitempty"`
+	Warnings          []string           `json:"warnings,omitempty"`
+	PermissionDenials []PermissionDenial `json:"permission_denials,omitempty"`
+	Usage             UsageSummary       `json:"usage,omitempty"`
+	Output            string             `json:"output"`
+	GitStatus         string             `json:"git_status,omitempty"`
+	GitDiffStat       string             `json:"git_diff_stat,omitempty"`
+	ArtifactsDir      string             `json:"artifacts_dir"`
+	ParentRunID       string             `json:"parent_run_id,omitempty"`
+	CallerCLI         Backend            `json:"caller_cli,omitempty"`
+	CallerFamily      Family             `json:"caller_family,omitempty"`
 }
 
 type CommandSpec struct {
@@ -184,23 +200,74 @@ func BuildDelegationPrompt(userPrompt string, mode ExecMode, isResume bool) stri
 	return "[" + DelegationGuardLine(mode) + "]\n\n" + userPrompt
 }
 
-// IsTransientError classifies rate limits, overloads, and temporary transport/timeout faults.
+// IsTransientError classifies fast transient faults (429/529/502/503/504 and
+// transport resets). Full wall-clock timeouts and cancellations are never transient.
 func IsTransientError(exitCode int, errMsg, stderr string) bool {
 	if exitCode == 0 && errMsg == "" {
 		return false
 	}
 	combined := strings.ToLower(errMsg + " " + stderr)
+	// Never classify timeouts or explicit cancellations as retryable transient errors.
+	nonTransient := []string{
+		"deadline exceeded",
+		"timed out",
+		"context canceled",
+		"context cancelled",
+	}
+	for _, n := range nonTransient {
+		if strings.Contains(combined, n) {
+			return false
+		}
+	}
 	needles := []string{
 		"429", "rate limit", "rate_limit", "too many requests",
 		"529", "overloaded", "capacity", "busy",
 		"502", "503", "504", "bad gateway", "service unavailable",
 		"temporarily unavailable", "connection reset", "econnreset",
-		"etimedout", "timed out", "timeout", "deadline exceeded",
 		"eof", "broken pipe", "tls handshake",
 		"no such file or directory", "text file busy",
 	}
 	for _, n := range needles {
 		if strings.Contains(combined, n) {
+			return true
+		}
+	}
+	return false
+}
+
+// isClaudeAutoModeRejected detects when an older Claude CLI or plan exits fast rejecting
+// `--permission-mode auto`, allowing a clean one-shot fallback to `plan` or `acceptEdits`.
+func isClaudeAutoModeRejected(exitCode int, elapsed time.Duration, errMsg, stderr, stdout string) bool {
+	if exitCode == 0 || elapsed > claudeAutoRejectMaxDuration {
+		return false
+	}
+	combined := strings.ToLower(errMsg + "\n" + stderr + "\n" + stdout)
+	mentionsAuto := strings.Contains(combined, "permission-mode") ||
+		strings.Contains(combined, "permission mode") ||
+		strings.Contains(combined, "auto mode") ||
+		strings.Contains(combined, "'auto'") ||
+		strings.Contains(combined, `"auto"`)
+	if !mentionsAuto {
+		return false
+	}
+	rejectionSignals := []string{
+		"invalid choice",
+		"allowed choices",
+		"invalid argument",
+		"unknown permission mode",
+		"unsupported permission mode",
+		"not available",
+		"unavailable",
+		"not enabled",
+		"disabled",
+		"not supported",
+		"not allowed",
+		"enterprise",
+		"requires a",
+		"upgrade",
+	}
+	for _, sig := range rejectionSignals {
+		if strings.Contains(combined, sig) {
 			return true
 		}
 	}
@@ -265,9 +332,31 @@ func BuildFallbackChain(primary ModelSpec, requestedEffort string, health map[Ba
 	return chain, nil
 }
 
+// CommandOptions holds optional backend execution knobs for BuildCommandWithOptions.
+type CommandOptions struct {
+	CodexProfile              string
+	UnsafeYolo                bool
+	CodexUsernsWorktreeBypass bool
+	Timeout                   time.Duration
+	AllowedTools              []string
+	StrictMCP                 bool
+	ClaudePermissionMode      string // "auto" (default), "plan", or "acceptEdits"
+}
+
 // BuildCommand constructs the exact CLI arguments for claude, codex, or agy
 // using verified flags from each CLI's official reference.
 func BuildCommand(backend Backend, spec ModelSpec, binPath, nativeModel, effort string, mode ExecMode, authSource AuthSource, execDir, prompt, promptFileOnDisk, resumeSessionID, lastMsgPath, codexProfile string, unsafeYolo, codexUsernsWorktreeBypass bool, timeout time.Duration) CommandSpec {
+	return BuildCommandWithOptions(backend, spec, binPath, nativeModel, effort, mode, authSource, execDir, prompt, promptFileOnDisk, resumeSessionID, lastMsgPath, CommandOptions{
+		CodexProfile:              codexProfile,
+		UnsafeYolo:                unsafeYolo,
+		CodexUsernsWorktreeBypass: codexUsernsWorktreeBypass,
+		Timeout:                   timeout,
+	})
+}
+
+// BuildCommandWithOptions constructs the exact CLI arguments for claude, codex, or agy
+// with full control over tool allowlists, strict MCP isolation, and Claude permission fallback mode.
+func BuildCommandWithOptions(backend Backend, spec ModelSpec, binPath, nativeModel, effort string, mode ExecMode, authSource AuthSource, execDir, prompt, promptFileOnDisk, resumeSessionID, lastMsgPath string, opts CommandOptions) CommandSpec {
 	if authSource == "" {
 		authSource = AuthSourceSubscription
 	}
@@ -288,11 +377,25 @@ func BuildCommand(backend Backend, spec ModelSpec, binPath, nativeModel, effort 
 			args = append(args, "--append-system-prompt", DelegationGuardLine(mode))
 		}
 		if mode == ModeRead {
-			args = append(args, "--permission-mode", "plan")
-		} else if unsafeYolo {
+			permMode := opts.ClaudePermissionMode
+			if permMode == "" {
+				permMode = "auto"
+			}
+			args = append(args, "--permission-mode", permMode, "--disallowedTools", claudeReadDisallowedTools)
+		} else if opts.UnsafeYolo {
 			args = append(args, "--dangerously-skip-permissions")
 		} else {
-			args = append(args, "--permission-mode", "acceptEdits")
+			permMode := opts.ClaudePermissionMode
+			if permMode == "" {
+				permMode = "auto"
+			}
+			args = append(args, "--permission-mode", permMode)
+		}
+		if allowed := CleanAllowedTools(opts.AllowedTools); len(allowed) > 0 {
+			args = append(args, "--allowedTools", strings.Join(allowed, ","))
+		}
+		if opts.StrictMCP {
+			args = append(args, "--strict-mcp-config")
 		}
 		if resumeSessionID != "" {
 			args = append(args, "--resume", resumeSessionID)
@@ -307,11 +410,11 @@ func BuildCommand(backend Backend, spec ModelSpec, binPath, nativeModel, effort 
 		sandboxVal := "read-only"
 		switch mode {
 		case ModeRead:
-			if codexUsernsWorktreeBypass {
+			if opts.CodexUsernsWorktreeBypass {
 				sandboxVal = "danger-full-access"
 			}
 		case ModeWrite:
-			if unsafeYolo || codexUsernsWorktreeBypass {
+			if opts.UnsafeYolo || opts.CodexUsernsWorktreeBypass {
 				sandboxVal = "danger-full-access"
 			} else {
 				sandboxVal = "workspace-write"
@@ -331,10 +434,10 @@ func BuildCommand(backend Backend, spec ModelSpec, binPath, nativeModel, effort 
 			}
 			// In subscription mode, force built-in OpenAI provider so a custom provider
 			// in ~/.codex/config.toml cannot hijack ChatGPT subscription auth.
-			if authSource == AuthSourceSubscription && codexProfile == "" {
+			if authSource == AuthSourceSubscription && opts.CodexProfile == "" {
 				args = append(args, "-c", `model_provider="openai"`)
 			}
-			if unsafeYolo && mode == ModeWrite {
+			if opts.UnsafeYolo && mode == ModeWrite {
 				args = append(args, "--dangerously-bypass-approvals-and-sandbox")
 			}
 			args = append(args, resumeSessionID, "-")
@@ -349,12 +452,12 @@ func BuildCommand(backend Backend, spec ModelSpec, binPath, nativeModel, effort 
 				"--json",
 				"-o", lastMsgPath,
 			}
-			if codexProfile != "" {
-				args = append(args, "-p", codexProfile)
+			if opts.CodexProfile != "" {
+				args = append(args, "-p", opts.CodexProfile)
 			} else if authSource == AuthSourceSubscription {
 				args = append(args, "-c", `model_provider="openai"`)
 			}
-			if mode == ModeWrite && unsafeYolo {
+			if mode == ModeWrite && opts.UnsafeYolo {
 				args = append(args, "--dangerously-bypass-approvals-and-sandbox")
 			} else {
 				args = append(args, "--sandbox", sandboxVal)
@@ -398,12 +501,12 @@ func BuildCommand(backend Backend, spec ModelSpec, binPath, nativeModel, effort 
 			"--disable-slash-commands",
 			"--settings", string(settingsBytes),
 		}
-		if timeout > 0 {
-			args = append(args, "--print-timeout", timeout.Round(time.Second).String())
+		if opts.Timeout > 0 {
+			args = append(args, "--print-timeout", opts.Timeout.Round(time.Second).String())
 		}
 		if mode == ModeRead {
 			args = append(args, "--sandbox")
-		} else if unsafeYolo {
+		} else if opts.UnsafeYolo {
 			args = append(args, "--dangerously-skip-permissions")
 		} else {
 			args = append(args, "--mode", "accept-edits")
@@ -451,10 +554,25 @@ func envLookupFunc(env []string) func(string) string {
 }
 
 func runCommandWithPgid(ctx context.Context, cmdSpec CommandSpec, execDir string, env []string) (stdout, stderr []byte, exitCode int, err error) {
+	if ctx.Err() != nil {
+		return nil, nil, 1, ctx.Err()
+	}
 	cmd := exec.CommandContext(ctx, cmdSpec.BinPath, cmdSpec.Args...)
 	cmd.Dir = execDir
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// Override default single-PID kill so the entire process group receives SIGTERM first.
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		if errors.Is(err, syscall.ESRCH) {
+			return nil
+		}
+		return err
+	}
+	cmd.WaitDelay = 2 * time.Second
 	if cmdSpec.Stdin != "" {
 		cmd.Stdin = strings.NewReader(cmdSpec.Stdin)
 	}
@@ -465,6 +583,7 @@ func runCommandWithPgid(ctx context.Context, cmdSpec CommandSpec, execDir string
 	if startErr := cmd.Start(); startErr != nil {
 		return nil, nil, 1, startErr
 	}
+	pid := cmd.Process.Pid
 
 	done := make(chan error, 1)
 	go func() {
@@ -474,11 +593,21 @@ func runCommandWithPgid(ctx context.Context, cmdSpec CommandSpec, execDir string
 	var waitErr error
 	select {
 	case waitErr = <-done:
-	case <-ctx.Done():
-		if cmd.Process != nil {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if ctx.Err() != nil {
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+			waitErr = ctx.Err()
 		}
-		if waitErr = <-done; ctx.Err() != nil {
+	case <-ctx.Done():
+		_ = syscall.Kill(-pid, syscall.SIGTERM)
+		select {
+		case waitErr = <-done:
+		case <-time.After(150 * time.Millisecond):
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+			waitErr = <-done
+		}
+		// Ensure no surviving grandchildren remain in the process group.
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		if ctx.Err() != nil {
 			waitErr = ctx.Err()
 		}
 	}
@@ -520,11 +649,25 @@ func RunSingle(ctx context.Context, home string, req RunRequest) (*RunRecord, er
 	if req.Timeout <= 0 {
 		req.Timeout = 10 * time.Minute
 	}
-	retries := req.Retries
-	if retries == 0 {
-		retries = 1
-	} else if retries < 0 {
+	retries := 1
+	if req.RetriesSet {
+		retries = req.Retries
+	} else if req.Retries != 0 {
+		retries = req.Retries
+	}
+	if retries < 0 {
 		retries = 0
+	}
+
+	allowedTools := CleanAllowedTools(req.AllowedTools)
+	strictMCP := req.StrictMCP
+	if cfg := ActiveConfig(); cfg != nil {
+		if len(allowedTools) == 0 && len(cfg.AllowedTools) > 0 {
+			allowedTools = CleanAllowedTools(cfg.AllowedTools)
+		}
+		if !req.StrictMCPSet {
+			strictMCP = cfg.StrictMCP
+		}
 	}
 	if req.Cwd == "" {
 		wd, wdErr := os.Getwd()
@@ -629,25 +772,41 @@ func RunSingle(ctx context.Context, home string, req RunRequest) (*RunRecord, er
 	totalStart := time.Now()
 
 	var beforeReadGitStatus string
-	codexGuardedReadBypass := false
-	if req.Mode == ModeRead && LinuxUsernsRestricted() {
+	if req.Mode == ModeRead {
 		beforeReadGitStatus, _ = CaptureGitSummary(execDir)
 	}
 
+	// Single outer run budget across the entire candidate/retry loop (never reset per attempt).
+	runCtx, cancelRun := context.WithTimeout(ctx, req.Timeout)
+	defer cancelRun()
+	runDeadline, _ := runCtx.Deadline()
+
 	var finalParsed ParsedResult
-	var finalCand executionCandidate
+	finalCand := chain[0]
 	var finalStripped []string
 	var finalExit int
 	var finalErrMsg string
 	var finalOK bool
 	var finalStdout, finalStderr []byte
 	var attempts []AttemptRecord
+	var warnings []string
 	attemptNum := 0
 
 Outer:
 	for candIdx, cand := range chain {
+		if runCtx.Err() != nil {
+			break Outer
+		}
+		claudePermMode := ""
+		claudeAutoFallbackDone := false
+		if cand.Backend == BackendClaude && !req.UnsafeYolo {
+			claudePermMode = "auto"
+		}
 		maxTries := 1 + retries
 		for try := 0; try < maxTries; try++ {
+			if runCtx.Err() != nil {
+				break Outer
+			}
 			attemptNum++
 			_ = os.Remove(lastMsgPath)
 
@@ -668,20 +827,27 @@ Outer:
 			//  - ModeRead (paired with read-only system guard + pre/post git-status tripwire)
 			//  - ModeWrite only inside an isolated --worktree
 			codexUsernsBypass := cand.Backend == BackendCodex && LinuxUsernsRestricted() && (req.Mode == ModeRead || (req.Mode == ModeWrite && req.Worktree))
-			if codexUsernsBypass && req.Mode == ModeRead {
-				codexGuardedReadBypass = true
+			remainingBudget := time.Until(runDeadline)
+			if remainingBudget <= 0 {
+				break Outer
 			}
-			cmdSpec := BuildCommand(
+			cmdSpec := BuildCommandWithOptions(
 				cand.Backend, cand.Spec, binPath, cand.NativeModel, cand.Effort,
 				req.Mode, cand.AuthSource, execDir, fullPrompt, promptPath, req.ResumeID, lastMsgPath,
-				req.CodexProfile, req.UnsafeYolo, codexUsernsBypass, req.Timeout,
+				CommandOptions{
+					CodexProfile:              req.CodexProfile,
+					UnsafeYolo:                req.UnsafeYolo,
+					CodexUsernsWorktreeBypass: codexUsernsBypass,
+					Timeout:                   remainingBudget,
+					AllowedTools:              allowedTools,
+					StrictMCP:                 strictMCP,
+					ClaudePermissionMode:      claudePermMode,
+				},
 			)
 
-			runCtx, cancel := context.WithTimeout(ctx, req.Timeout)
 			attemptStart := time.Now()
 			stdoutBytes, stderrBytes, code, execErr := runCommandWithPgid(runCtx, cmdSpec, execDir, childEnv)
 			attemptElapsed := time.Since(attemptStart)
-			cancel()
 
 			var parsed ParsedResult
 			switch cand.Backend {
@@ -710,9 +876,17 @@ Outer:
 					errMsg += ": " + parsed.Output
 				}
 			}
+			if denialErr := FormatPermissionDenials(parsed.PermissionDenials); denialErr != "" {
+				if errMsg == "" {
+					errMsg = denialErr
+				} else {
+					errMsg = errMsg + "; " + denialErr
+				}
+			}
 
-			ok := execErr == nil && !parsed.IsError
-			transient := !ok && IsTransientError(code, errMsg, string(stderrBytes))
+			ok := execErr == nil && !parsed.IsError && len(parsed.PermissionDenials) == 0
+			ctxDone := runCtx.Err() != nil || errors.Is(execErr, context.DeadlineExceeded) || errors.Is(execErr, context.Canceled)
+			transient := !ok && !ctxDone && len(parsed.PermissionDenials) == 0 && IsTransientError(code, errMsg, string(stderrBytes))
 
 			attempts = append(attempts, AttemptRecord{
 				Attempt:     attemptNum,
@@ -737,21 +911,40 @@ Outer:
 			finalStderr = stderrBytes
 
 			if ok {
-				if candIdx > 0 || try > 0 {
+				if candIdx > 0 || try > 0 || claudeAutoFallbackDone {
 					rec.Healed = true
 				}
 				break Outer
 			}
-			if transient && try+1 < maxTries {
+			if ctxDone {
+				break Outer
+			}
+			// If an older Claude CLI/plan rejects `--permission-mode auto`, fall back cleanly once.
+			if cand.Backend == BackendClaude && !req.UnsafeYolo && !claudeAutoFallbackDone &&
+				claudePermMode == "auto" &&
+				isClaudeAutoModeRejected(code, attemptElapsed, errMsg, string(stderrBytes), string(stdoutBytes)) {
+				claudeAutoFallbackDone = true
+				fallbackMode := "acceptEdits"
+				if req.Mode == ModeRead {
+					fallbackMode = "plan"
+				}
+				claudePermMode = fallbackMode
+				warn := fmt.Sprintf("claude rejected --permission-mode auto; falling back to --permission-mode %s", fallbackMode)
+				warnings = append(warnings, warn)
+				fmt.Fprintf(os.Stderr, "warning: %s\n", warn)
+				try--
+				continue
+			}
+			if transient && try+1 < maxTries && time.Until(runDeadline) >= MinRetryRemainingBudget {
 				backoff := time.Duration(2*(try+1)) * time.Second
 				select {
 				case <-time.After(backoff):
-				case <-ctx.Done():
+				case <-runCtx.Done():
 					break Outer
 				}
 				continue
 			}
-			// Non-transient or retries exhausted for this candidate -> try next fallback candidate if any.
+			// Non-transient, insufficient budget, or retries exhausted -> try next fallback candidate if any.
 			break
 		}
 	}
@@ -763,22 +956,31 @@ Outer:
 	var gitStatus, gitDiffStat string
 	if req.Mode == ModeWrite || req.Worktree {
 		gitStatus, gitDiffStat = CaptureGitSummary(execDir)
-	} else if codexGuardedReadBypass {
+	} else if req.Mode == ModeRead {
 		afterReadGitStatus, afterDiffStat := CaptureGitSummary(execDir)
 		if afterReadGitStatus != beforeReadGitStatus {
 			gitStatus = afterReadGitStatus
 			gitDiffStat = afterDiffStat
 			finalOK = false
 			if finalErrMsg == "" {
-				finalErrMsg = "read-only integrity violation: working tree changed during guarded codex read run"
+				finalErrMsg = fmt.Sprintf("read-only integrity violation: working tree changed during %s read run", finalCand.Backend)
 			}
 		}
 	}
 
 	status := "completed"
-	if !finalOK {
-		if strings.Contains(strings.ToLower(finalErrMsg), "deadline exceeded") {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		finalOK = false
+		status = "interrupted"
+		if finalErrMsg == "" {
+			finalErrMsg = context.Canceled.Error()
+		}
+	} else if !finalOK {
+		if errors.Is(runCtx.Err(), context.DeadlineExceeded) || strings.Contains(strings.ToLower(finalErrMsg), "deadline exceeded") {
 			status = "timed_out"
+			if finalErrMsg == "" {
+				finalErrMsg = context.DeadlineExceeded.Error()
+			}
 		} else {
 			status = "failed"
 		}
@@ -801,6 +1003,8 @@ Outer:
 	rec.OK = finalOK
 	rec.Attempts = attempts
 	rec.Error = finalErrMsg
+	rec.Warnings = warnings
+	rec.PermissionDenials = finalParsed.PermissionDenials
 	rec.Usage = finalParsed.Usage
 	rec.Output = finalParsed.Output
 	rec.OutputBytes = len(finalParsed.Output)
@@ -850,7 +1054,11 @@ type FanoutRequest struct {
 	CodexProfile string
 	Timeout      time.Duration
 	Retries      int
+	RetriesSet   bool
 	NoFallback   bool
+	AllowedTools []string
+	StrictMCP    bool
+	StrictMCPSet bool
 	Concurrency  int
 }
 
@@ -905,7 +1113,20 @@ func RunFanout(ctx context.Context, home string, req FanoutRequest) ([]*RunRecor
 		wg.Add(1)
 		go func(idx int, s ModelSpec) {
 			defer wg.Done()
-			sem <- struct{}{}
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				results[idx] = &RunRecord{
+					Canonical: s.Canonical,
+					Family:    s.Family,
+					Backend:   s.PrimaryBackend,
+					Status:    "interrupted",
+					OK:        false,
+					Error:     ctx.Err().Error(),
+				}
+				errs[idx] = ctx.Err()
+				return
+			}
 			defer func() { <-sem }()
 
 			eff := req.Effort
@@ -925,7 +1146,11 @@ func RunFanout(ctx context.Context, home string, req FanoutRequest) ([]*RunRecor
 				CodexProfile: req.CodexProfile,
 				Timeout:      req.Timeout,
 				Retries:      req.Retries,
+				RetriesSet:   req.RetriesSet,
 				NoFallback:   req.NoFallback,
+				AllowedTools: req.AllowedTools,
+				StrictMCP:    req.StrictMCP,
+				StrictMCPSet: req.StrictMCPSet,
 				IsFanout:     true,
 			})
 			if runErr != nil && rec == nil {

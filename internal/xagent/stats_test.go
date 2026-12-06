@@ -1,6 +1,7 @@
 package xagent
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/xml"
 	"os"
@@ -190,11 +191,11 @@ func TestCLIStatsAndMCPDelegateStats(t *testing.T) {
 	}
 
 	// MCP delegate_stats
-	res, isErr := dispatchMCPTool(home, "delegate_stats", json.RawMessage(`{"since":"30d"}`))
+	res, isErr := dispatchMCPTool(context.Background(), home, "delegate_stats", json.RawMessage(`{"since":"30d"}`))
 	if isErr {
 		t.Fatalf("MCP delegate_stats failed: %+v", res)
 	}
-	if _, isErr := dispatchMCPTool(home, "delegate_stats", json.RawMessage(`{"since":"invalid"}`)); !isErr {
+	if _, isErr := dispatchMCPTool(context.Background(), home, "delegate_stats", json.RawMessage(`{"since":"invalid"}`)); !isErr {
 		t.Fatalf("expected error on invalid since in delegate_stats")
 	}
 }

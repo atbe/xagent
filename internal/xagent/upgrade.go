@@ -19,7 +19,24 @@ import (
 	"time"
 )
 
-const defaultReleaseBaseURL = "https://github.com/atbe/xagent"
+const (
+	defaultReleaseBaseURL = "https://github.com/atbe/xagent"
+	homebrewUpgradeNotice = "Installed via Homebrew; run: brew upgrade xagent"
+)
+
+// ErrHomebrewManaged is returned when self-updating a binary installed in a Homebrew prefix.
+var ErrHomebrewManaged = errors.New("installed via Homebrew; run: brew upgrade xagent")
+
+// IsHomebrewManagedPath reports whether binPath resides inside a Homebrew prefix/Cellar.
+func IsHomebrewManagedPath(binPath string) bool {
+	if strings.TrimSpace(binPath) == "" {
+		return false
+	}
+	cleaned := filepath.ToSlash(filepath.Clean(binPath))
+	return strings.HasPrefix(cleaned, "/opt/homebrew/") ||
+		strings.HasPrefix(cleaned, "/home/linuxbrew/") ||
+		strings.HasPrefix(cleaned, "/usr/local/Cellar/")
+}
 
 type UpgradeOptions struct {
 	BaseURL        string
@@ -74,6 +91,18 @@ func cmdUpgrade(args []string) int {
 		CheckOnly:      *checkOnly,
 	})
 	if err != nil {
+		if errors.Is(err, ErrHomebrewManaged) {
+			if *jsonOut {
+				printJSON(map[string]any{
+					"managed_by":  "homebrew",
+					"binary_path": exePath,
+					"message":     homebrewUpgradeNotice,
+				})
+				return 1
+			}
+			fmt.Println(homebrewUpgradeNotice)
+			return 1
+		}
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
@@ -95,6 +124,9 @@ func cmdUpgrade(args []string) int {
 
 // PerformUpgrade resolves, SHA-256 verifies, and atomically replaces the xagent binary.
 func PerformUpgrade(ctx context.Context, opts UpgradeOptions) (*UpgradeResult, error) {
+	if !opts.CheckOnly && IsHomebrewManagedPath(opts.BinaryPath) {
+		return nil, ErrHomebrewManaged
+	}
 	baseURL := strings.TrimRight(opts.BaseURL, "/")
 	if baseURL == "" {
 		baseURL = defaultReleaseBaseURL

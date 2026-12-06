@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -14,11 +15,85 @@ type UsageSummary struct {
 	TotalCostUSD float64 `json:"total_cost_usd,omitempty"`
 }
 
+// PermissionDenial records a tool call denied by a backend's headless permission policy.
+type PermissionDenial struct {
+	ToolName  string         `json:"tool_name,omitempty"`
+	ToolUseID string         `json:"tool_use_id,omitempty"`
+	ToolInput map[string]any `json:"tool_input,omitempty"`
+	Reason    string         `json:"reason,omitempty"`
+}
+
+func (p *PermissionDenial) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil
+	}
+	if trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return err
+		}
+		p.ToolName = strings.TrimSpace(s)
+		return nil
+	}
+	var raw struct {
+		ToolName  string         `json:"tool_name"`
+		Tool      string         `json:"tool"`
+		Name      string         `json:"name"`
+		ToolUseID string         `json:"tool_use_id"`
+		ToolInput map[string]any `json:"tool_input"`
+		Reason    string         `json:"reason"`
+	}
+	if err := json.Unmarshal(trimmed, &raw); err != nil {
+		return err
+	}
+	p.ToolName = strings.TrimSpace(raw.ToolName)
+	if p.ToolName == "" {
+		p.ToolName = strings.TrimSpace(raw.Tool)
+	}
+	if p.ToolName == "" {
+		p.ToolName = strings.TrimSpace(raw.Name)
+	}
+	p.ToolUseID = strings.TrimSpace(raw.ToolUseID)
+	p.ToolInput = raw.ToolInput
+	p.Reason = strings.TrimSpace(raw.Reason)
+	return nil
+}
+
+// FormatPermissionDenials builds an actionable error summary for non-empty permission denials.
+func FormatPermissionDenials(denials []PermissionDenial) string {
+	if len(denials) == 0 {
+		return ""
+	}
+	seen := map[string]bool{}
+	var tools []string
+	for _, d := range denials {
+		name := strings.TrimSpace(d.ToolName)
+		if name == "" {
+			name = strings.TrimSpace(d.Reason)
+		}
+		if name == "" {
+			name = "unknown"
+		}
+		if !seen[name] {
+			seen[name] = true
+			tools = append(tools, name)
+		}
+	}
+	plural := "denial"
+	if len(denials) != 1 {
+		plural = "denials"
+	}
+	return fmt.Sprintf("claude permission denied for tool(s): %s (%d %s); pass --allowed-tools or use --mode write / --unsafe-yolo if edits are intended",
+		strings.Join(tools, ", "), len(denials), plural)
+}
+
 type ParsedResult struct {
-	SessionID string
-	Output    string
-	IsError   bool
-	Usage     UsageSummary
+	SessionID         string
+	Output            string
+	IsError           bool
+	Usage             UsageSummary
+	PermissionDenials []PermissionDenial
 }
 
 // ParseClaudeJSON parses `claude -p --output-format json` stdout.
@@ -28,11 +103,12 @@ func ParseClaudeJSON(stdout []byte) ParsedResult {
 		return ParsedResult{Output: strings.TrimSpace(string(stdout))}
 	}
 	var payload struct {
-		SessionID    string  `json:"session_id"`
-		Result       string  `json:"result"`
-		IsError      bool    `json:"is_error"`
-		TotalCostUSD float64 `json:"total_cost_usd"`
-		Usage        struct {
+		SessionID         string             `json:"session_id"`
+		Result            string             `json:"result"`
+		IsError           bool               `json:"is_error"`
+		TotalCostUSD      float64            `json:"total_cost_usd"`
+		PermissionDenials []PermissionDenial `json:"permission_denials"`
+		Usage             struct {
 			InputTokens     int `json:"input_tokens"`
 			OutputTokens    int `json:"output_tokens"`
 			CacheReadTokens int `json:"cache_read_input_tokens"`
@@ -51,6 +127,7 @@ func ParseClaudeJSON(stdout []byte) ParsedResult {
 			CachedTokens: payload.Usage.CacheReadTokens,
 			TotalCostUSD: payload.TotalCostUSD,
 		},
+		PermissionDenials: payload.PermissionDenials,
 	}
 }
 
