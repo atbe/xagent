@@ -2,6 +2,7 @@ package xagent
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,10 +11,11 @@ import (
 
 // UserConfig represents optional user overrides in ~/.config/xagent/config.json.
 type UserConfig struct {
-	AuthMode     string      `json:"auth_mode,omitempty"`
-	AllowedTools []string    `json:"allowed_tools,omitempty"`
-	StrictMCP    bool        `json:"strict_mcp,omitempty"`
-	Models       []ModelSpec `json:"models,omitempty"`
+	AuthMode       string      `json:"auth_mode,omitempty"`
+	AllowedTools   []string    `json:"allowed_tools,omitempty"`
+	StrictMCP      bool        `json:"strict_mcp,omitempty"`
+	IdleTimeoutSec *int        `json:"idle_timeout_sec,omitempty"`
+	Models         []ModelSpec `json:"models,omitempty"`
 }
 
 // ParseAllowedTools splits a comma-separated --allowed-tools flag into trimmed entries.
@@ -93,6 +95,9 @@ func LoadUserConfig(home string) (*UserConfig, error) {
 		if _, err := ParseAuthMode(cfg.AuthMode); err != nil {
 			return nil, err
 		}
+	}
+	if cfg.IdleTimeoutSec != nil && *cfg.IdleTimeoutSec < 0 {
+		return nil, fmt.Errorf("idle_timeout_sec must be >= 0 (got %d)", *cfg.IdleTimeoutSec)
 	}
 	// Enforce the universal high thinking cap on any user-supplied model specs.
 	for i := range cfg.Models {

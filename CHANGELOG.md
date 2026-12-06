@@ -2,6 +2,23 @@
 
 All notable changes to `xagent` are documented here.
 
+## v0.4.0
+
+- **Live streaming & `--idle-timeout` stall watchdog**:
+  - Switched headless Claude execution to `--output-format stream-json --verbose`, teeing raw JSONL lines live to `<run_dir>/live.jsonl` and extracting the final `type == "result"` object cleanly while keeping `ParseClaudeJSON` backwards-compatible with single-JSON output. Codex (`--json`) and AGY stdout/stderr also stream live into `live.jsonl`.
+  - Added `--idle-timeout` (default `3m` / `180s`, `0` disables; CLI flag, MCP `idle_timeout_sec`, and `config.json` `idle_timeout_sec`) tracking last stdout/stderr byte activity. Kills only genuinely stalled attempts (0 bytes for `idle_timeout`) via `-pgid` reaping, records `idle_stall: true` on the attempt, and retries only when at least 30s of outer budget remains (full wall-clock timeouts still never retry).
+- **Live activity logs & TTY progress heartbeat (`xagent logs`, `--progress`)**:
+  - Added `xagent logs <run_id> [-f|--follow] [--raw]` to inspect or tail formatted turn/tool activity from `live.jsonl` until `meta.json` reaches a terminal status or `SIGINT`.
+  - Added throttled stderr progress heartbeats (e.g., `[1m12s] claude-opus-5.5 | 6 turns | last: Bash`) automatically on TTYs or via `--progress`, suppressed in MCP mode, non-TTY pipes, and `--quiet`.
+- **Estimated API spend avoided in `xagent stats`**:
+  - Added numeric per-1M input/cached/output pricing on `ModelSpec` matching the 3x3 roster.
+  - Computed `est_api_spend_avoided_usd` over subscription-authenticated runs and surfaced it in terminal `xagent stats`, `--share`, `--json`, MCP `delegate_stats`, and the minimalist `RenderStatsSVG` scorecard.
+- **Actionable read-only `xagent doctor` remediation hints**:
+  - Kept `doctor` strictly read-only (no `--fix` mutation flag) while printing exact copy-paste remediation commands next to any missing CLI, unauthenticated backend, unregistered MCP host, or failed live probe.
+- **Homebrew tap release automation**:
+  - Added a conditional `homebrew-tap` job to `.github/workflows/release.yml` that updates `Formula/xagent.rb` in `atbe/homebrew-tap` from release `checksums.txt` whenever `HOMEBREW_TAP_TOKEN` is configured.
+- **Formal verification**: Expanded `specs/XAgent.tla` with `IdleStallFail` transitions and re-verified with `everystate` (red counterexample on `XAgentBuggy.cfg`, exhaustive 27,540-state pass on `XAgent.cfg`).
+
 ## v0.3.2
 
 - **Single outer timeout budget & strict `--retries 0`**: Replaced the `Retries == 0 -> 1` sentinel with explicit `RetriesSet` handling so `--retries 0` (CLI and MCP) executes strictly 1 attempt. Enforced a single outer `runCtx` timeout budget across all retries and sibling fallbacks, stopped retrying full wall-clock timeouts, and only retry fast transient errors (`429`, `529`, `502`/`503`/`504`, transport resets) when at least 30s of budget remains.

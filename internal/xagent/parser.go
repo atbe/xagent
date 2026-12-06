@@ -96,9 +96,14 @@ type ParsedResult struct {
 	PermissionDenials []PermissionDenial
 }
 
-// ParseClaudeJSON parses `claude -p --output-format json` stdout.
+// ParseClaudeJSON parses both `claude -p --output-format stream-json --verbose` JSONL
+// streams (extracting the final `type == "result"` object) and legacy single-JSON
+// `claude -p --output-format json` stdout.
 func ParseClaudeJSON(stdout []byte) ParsedResult {
-	obj := extractLastJSONObject(stdout)
+	obj := extractClaudeResultObject(stdout)
+	if len(obj) == 0 {
+		obj = extractLastJSONObject(stdout)
+	}
 	if len(obj) == 0 {
 		return ParsedResult{Output: strings.TrimSpace(string(stdout))}
 	}
@@ -109,9 +114,10 @@ func ParseClaudeJSON(stdout []byte) ParsedResult {
 		TotalCostUSD      float64            `json:"total_cost_usd"`
 		PermissionDenials []PermissionDenial `json:"permission_denials"`
 		Usage             struct {
-			InputTokens     int `json:"input_tokens"`
-			OutputTokens    int `json:"output_tokens"`
-			CacheReadTokens int `json:"cache_read_input_tokens"`
+			InputTokens         int `json:"input_tokens"`
+			CacheCreationTokens int `json:"cache_creation_input_tokens"`
+			OutputTokens        int `json:"output_tokens"`
+			CacheReadTokens     int `json:"cache_read_input_tokens"`
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(obj, &payload); err != nil {
@@ -122,13 +128,36 @@ func ParseClaudeJSON(stdout []byte) ParsedResult {
 		Output:    strings.TrimSpace(payload.Result),
 		IsError:   payload.IsError,
 		Usage: UsageSummary{
-			InputTokens:  payload.Usage.InputTokens,
+			InputTokens:  payload.Usage.InputTokens + payload.Usage.CacheCreationTokens,
 			OutputTokens: payload.Usage.OutputTokens,
 			CachedTokens: payload.Usage.CacheReadTokens,
 			TotalCostUSD: payload.TotalCostUSD,
 		},
 		PermissionDenials: payload.PermissionDenials,
 	}
+}
+
+// extractClaudeResultObject scans JSONL lines in reverse for the last valid JSON
+// object with `"type": "result"`.
+func extractClaudeResultObject(data []byte) []byte {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return nil
+	}
+	lines := bytes.Split(trimmed, []byte("\n"))
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := bytes.TrimSpace(lines[i])
+		if len(line) == 0 || line[0] != '{' {
+			continue
+		}
+		var header struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(line, &header) == nil && header.Type == "result" {
+			return line
+		}
+	}
+	return nil
 }
 
 // ParseCodexJSONL parses `codex exec --json` stdout JSONL plus optional `-o` last-message file.

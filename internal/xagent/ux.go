@@ -73,9 +73,13 @@ func cmdConfig(home string, args []string) int {
 	effAuth, _ := ResolveAuthMode("", "", os.Getenv)
 	var configuredAuth string
 	var customModels []ModelSpec
+	effIdleSec := int(DefaultIdleTimeout.Seconds())
 	if cfg != nil {
 		configuredAuth = cfg.AuthMode
 		customModels = cfg.Models
+		if cfg.IdleTimeoutSec != nil {
+			effIdleSec = *cfg.IdleTimeoutSec
+		}
 	}
 	out := map[string]any{
 		"path":                 cfgPath,
@@ -83,6 +87,7 @@ func cmdConfig(home string, args []string) int {
 		"created":              created,
 		"effective_auth_mode":  effAuth,
 		"configured_auth_mode": configuredAuth,
+		"idle_timeout_sec":     effIdleSec,
 		"custom_models_count":  len(customModels),
 		"effective_models":     len(EffectiveModels()),
 		"state_dir":            StateBaseDir(home),
@@ -101,6 +106,7 @@ func cmdConfig(home string, args []string) int {
 	fmt.Printf("Config file: %s (%s)\n", cfgPath, status)
 	fmt.Printf("State dir:   %s\n", StateBaseDir(home))
 	fmt.Printf("Auth mode:   %s\n", effAuth)
+	fmt.Printf("Idle guard:  %ds\n", effIdleSec)
 	fmt.Printf("Models:      %d effective (%d custom overrides)\n", len(EffectiveModels()), len(customModels))
 	return 0
 }
@@ -189,7 +195,7 @@ _xagent_completions() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  cmds="init doctor models run fanout resume list show stats cleanup install-mcp config upgrade update verify completion mcp version help"
+  cmds="init doctor models run fanout resume list show logs stats cleanup install-mcp config upgrade update verify completion mcp version help"
 
   if [[ ${COMP_CWORD} -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "${cmds}" -- "${cur}") )
@@ -198,10 +204,13 @@ _xagent_completions() {
 
   case "${COMP_WORDS[1]}" in
     run)
-      COMPREPLY=( $(compgen -W "--model --tier --mode --auth --effort --prompt --prompt-file --cwd --worktree --timeout --retries --no-fallback --allowed-tools --strict-mcp --caller-family --json" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--model --tier --mode --auth --effort --prompt --prompt-file --cwd --worktree --timeout --idle-timeout --progress --quiet --retries --no-fallback --allowed-tools --strict-mcp --caller-family --json" -- "${cur}") )
       ;;
     fanout)
-      COMPREPLY=( $(compgen -W "--models --alt-all --tier --mode --auth --effort --prompt --prompt-file --cwd --worktree --timeout --retries --no-fallback --allowed-tools --strict-mcp --caller-family --json" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--models --alt-all --tier --mode --auth --effort --prompt --prompt-file --cwd --worktree --timeout --idle-timeout --progress --quiet --retries --no-fallback --allowed-tools --strict-mcp --caller-family --json" -- "${cur}") )
+      ;;
+    logs)
+      COMPREPLY=( $(compgen -W "-f --follow --raw" -- "${cur}") )
       ;;
     doctor)
       COMPREPLY=( $(compgen -W "--deep --probe --auth --json" -- "${cur}") )
@@ -248,6 +257,7 @@ _xagent() {
     'resume:Continue an existing run_id with a follow-up prompt'
     'list:List recent delegated runs'
     'show:Inspect metadata, auth proof, and output for a run_id'
+    'logs:Print or follow (-f) live turn/tool activity for a run_id'
     'stats:Show local delegation stats and shareable scorecard'
     'cleanup:Remove isolated git worktrees and stale runs'
     'install-mcp:Register xagent MCP server in claude, codex, agy, opencode'
@@ -297,6 +307,7 @@ complete -c xagent -n "__fish_use_subcommand" -a "fanout" -d "Run a prompt in pa
 complete -c xagent -n "__fish_use_subcommand" -a "resume" -d "Continue an existing run_id"
 complete -c xagent -n "__fish_use_subcommand" -a "list" -d "List recent delegated runs"
 complete -c xagent -n "__fish_use_subcommand" -a "show" -d "Inspect a delegated run"
+complete -c xagent -n "__fish_use_subcommand" -a "logs" -d "Print or follow live turn/tool logs"
 complete -c xagent -n "__fish_use_subcommand" -a "stats" -d "Show local delegation stats and scorecard"
 complete -c xagent -n "__fish_use_subcommand" -a "cleanup" -d "Remove isolated git worktrees"
 complete -c xagent -n "__fish_use_subcommand" -a "install-mcp" -d "Register xagent MCP in host CLIs"

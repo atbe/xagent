@@ -17,6 +17,7 @@ Example `~/.config/xagent/config.json`:
 ```json
 {
   "auth_mode": "subscription",
+  "idle_timeout_sec": 180,
   "models": [
     {
       "canonical": "claude-opus-5.5",

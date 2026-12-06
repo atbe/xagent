@@ -14,7 +14,8 @@
 │   ├── backends.go            # CLI discovery, auth checks, MCP registration, live --probe
 │   ├── models.go              # 3x3 model roster, tier selection, caller detection, effort cap
 │   ├── config.go              # ~/.config/xagent/config.json loader and model merging
-│   ├── runner.go              # Subagent execution, transient retry, sibling fallback, state
+│   ├── runner.go              # Subagent execution, idle watchdog, transient retry, fallback, state
+│   ├── live.go                # Live JSONL teeing, idle-stall watchdog, progress heartbeat, `xagent logs`
 │   ├── parser.go              # JSON/JSONL output parsing across claude, codex, and agy
 │   ├── worktree.go            # Isolated git worktree creation, diff summary, and cleanup
 │   └── mcp.go                 # Stdio JSON-RPC 2.0 MCP server (8 delegate_* tools)

@@ -66,6 +66,13 @@ Prefer to install the binary first without touching any CLI configs?
 curl -fsSL https://raw.githubusercontent.com/atbe/xagent/main/install.sh | sh
 ```
 
+### Or install with Homebrew
+
+```sh
+brew tap atbe/tap
+brew install xagent
+```
+
 ### Or install with Go
 
 ```sh
@@ -90,19 +97,20 @@ xagent doctor --probe   # live poisoned-env test proving subscription auth wins
 ### Everyday UX conveniences
 
 ```sh
-xagent stats                # local cross-agent collaboration stats & bar charts
+xagent logs <run_id> -f     # tail live turn/tool activity until completion or Ctrl-C
+xagent stats                # local cross-agent collaboration stats & Est. API spend avoided
 xagent stats --share        # zero-PII screenshot-ready scorecard (--since 7d)
 xagent stats --svg card.svg # export a dark-mode SVG scorecard to share anywhere
 xagent update --check       # check for a newer GitHub Release (alias: upgrade)
 xagent update               # SHA-256 verified self-update with atomic binary swap
 xagent verify               # verify your installed binary SHA-256 against official checksums.txt
 xagent version --verbose    # show build metadata and your running binary's SHA-256 hash
-xagent config               # inspect active config path, auth mode, and model overrides
+xagent config               # inspect active config path, auth mode, idle guard, and model overrides
 xagent completion zsh       # shell completions for bash, zsh, or fish
 ```
 
 <p align="center">
-  <img alt="Example xagent stats --svg dark-mode scorecard showing local cross-agent runs, pass rate, subscription share, API keys stripped, latency, and collaboration matrix" src="assets/stats-scorecard.svg" width="840" />
+  <img alt="Example xagent stats --svg dark-mode scorecard showing local cross-agent runs, subscription share, estimated API spend avoided, latency, top models, and 14-day activity" src="assets/stats-scorecard.svg" width="840" />
 </p>
 
 ---
@@ -274,13 +282,14 @@ Match the model tier to the problem instead of throwing a flagship model at a gr
 | CLI Command | MCP Tool | What it does |
 | --- | --- | --- |
 | `xagent init [--dry-run] [--probe]` | - | One-step onboarding: create starter config, register MCP hosts, run `doctor` |
-| `xagent doctor [--deep] [--probe]` | `delegate_doctor` | Check binaries, subscription vs. API-key auth, stripped env vars, MCP hosts, and run live probes |
+| `xagent doctor [--deep] [--probe]` | `delegate_doctor` | Check binaries, subscription vs. API-key auth, stripped env vars, MCP hosts, copy-paste fix hints, and live probes |
 | `xagent models` | `delegate_models` | List the 3x3 model roster with pricing and routing tips |
-| `xagent run ...` | `delegate_run` | Run one subagent (`--model alt` or a specific model) |
+| `xagent run ...` | `delegate_run` | Run one subagent (`--model alt`, `--idle-timeout 3m`, `--progress`) |
 | `xagent fanout ...` | `delegate_fanout` | Run a prompt in parallel across `--alt-all` or a custom list |
 | `xagent resume <run_id> ...` | `delegate_resume` | Continue a previous run using its saved backend session |
 | `xagent list` / `show <run_id>` | `delegate_list` / `delegate_show` | Inspect recent runs, auth fields, attempts, diff stats, and output |
-| `xagent stats [--since 7d] [--share] [--svg]` | `delegate_stats` | Local cross-agent collaboration stats, p50/p90/max latency, and shareable scorecard |
+| `xagent logs <run_id> [-f] [--raw]` | - | Inspect or follow live turn/tool activity streamed to `live.jsonl` |
+| `xagent stats [--since 7d] [--share] [--svg]` | `delegate_stats` | Local cross-agent collaboration stats, Est. API spend avoided, p50/p90/max latency, and shareable scorecard |
 | `xagent cleanup <run_id> \| --stale` | `delegate_cleanup` | Remove isolated git worktrees and crashed runs |
 | `xagent install-mcp [--dry-run]` | - | Register `xagent mcp` in Claude Code, Codex, Antigravity, and OpenCode |
 | `xagent config [--init] [--json]` | - | Show or initialize `~/.config/xagent/config.json` |

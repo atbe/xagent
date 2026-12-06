@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -51,28 +53,33 @@ func ParseMode(raw string) (ExecMode, error) {
 }
 
 type RunRequest struct {
-	Model        string
-	CallerFamily string
-	Tier         string
-	Effort       string
-	Mode         ExecMode
-	AuthMode     string // subscription (default), api-key, auto
-	Cwd          string
-	Prompt       string
-	Worktree     bool
-	UnsafeYolo   bool
-	CodexProfile string
-	Timeout      time.Duration
-	Retries      int      // retries per candidate on fast transient errors (default 1 when unset; 0 disables when RetriesSet=true)
-	RetriesSet   bool     // true when Retries was explicitly configured (allows Retries=0 -> 1 attempt)
-	NoFallback   bool     // disable fallback backend / intra-family sibling self-healing
-	AllowedTools []string // optional tool allowlist passed to Claude (--allowedTools)
-	StrictMCP    bool     // opt-in --strict-mcp-config for Claude (default false)
-	StrictMCPSet bool     // true when StrictMCP was explicitly configured
-	ResumeID     string
-	ParentRunID  string
-	IsFanout     bool
-	BaseEnv      []string // optional override for base environment (defaults to os.Environ())
+	Model          string
+	CallerFamily   string
+	Tier           string
+	Effort         string
+	Mode           ExecMode
+	AuthMode       string // subscription (default), api-key, auto
+	Cwd            string
+	Prompt         string
+	Worktree       bool
+	UnsafeYolo     bool
+	CodexProfile   string
+	Timeout        time.Duration
+	IdleTimeout    time.Duration // kill attempt after this long with 0 bytes stdout/stderr (default 3m; 0 disables when IdleTimeoutSet=true)
+	IdleTimeoutSet bool          // true when IdleTimeout was explicitly configured (allows 0 to disable)
+	Progress       bool          // emit throttled stderr progress heartbeat
+	Quiet          bool          // suppress stderr progress heartbeat even on TTY
+	ProgressOut    io.Writer     // optional destination for progress lines (defaults to os.Stderr)
+	Retries        int           // retries per candidate on fast transient errors / idle stalls (default 1 when unset; 0 disables when RetriesSet=true)
+	RetriesSet     bool          // true when Retries was explicitly configured (allows Retries=0 -> 1 attempt)
+	NoFallback     bool          // disable fallback backend / intra-family sibling self-healing
+	AllowedTools   []string      // optional tool allowlist passed to Claude (--allowedTools)
+	StrictMCP      bool          // opt-in --strict-mcp-config for Claude (default false)
+	StrictMCPSet   bool          // true when StrictMCP was explicitly configured
+	ResumeID       string
+	ParentRunID    string
+	IsFanout       bool
+	BaseEnv        []string // optional override for base environment (defaults to os.Environ())
 }
 
 type AttemptRecord struct {
@@ -85,6 +92,7 @@ type AttemptRecord struct {
 	DurationMS  int64      `json:"duration_ms"`
 	OK          bool       `json:"ok"`
 	Transient   bool       `json:"transient,omitempty"`
+	IdleStall   bool       `json:"idle_stall,omitempty"`
 	Error       string     `json:"error,omitempty"`
 }
 
@@ -366,7 +374,8 @@ func BuildCommandWithOptions(backend Backend, spec ModelSpec, binPath, nativeMod
 			"-p",
 			"--model", nativeModel,
 			"--effort", effort,
-			"--output-format", "json",
+			"--output-format", "stream-json",
+			"--verbose",
 			"--permission-prompts", "none",
 			"--no-chrome",
 		}
@@ -553,11 +562,15 @@ func envLookupFunc(env []string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
-func runCommandWithPgid(ctx context.Context, cmdSpec CommandSpec, execDir string, env []string) (stdout, stderr []byte, exitCode int, err error) {
+func runCommandObserved(ctx context.Context, cmdSpec CommandSpec, execDir string, env []string, obs *commandObserver, idleTimeout time.Duration) (stdout, stderr []byte, exitCode int, err error) {
 	if ctx.Err() != nil {
 		return nil, nil, 1, ctx.Err()
 	}
-	cmd := exec.CommandContext(ctx, cmdSpec.BinPath, cmdSpec.Args...)
+
+	attemptCtx, cancelAttempt := context.WithCancel(ctx)
+	defer cancelAttempt()
+
+	cmd := exec.CommandContext(attemptCtx, cmdSpec.BinPath, cmdSpec.Args...)
 	cmd.Dir = execDir
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -576,14 +589,59 @@ func runCommandWithPgid(ctx context.Context, cmdSpec CommandSpec, execDir string
 	if cmdSpec.Stdin != "" {
 		cmd.Stdin = strings.NewReader(cmdSpec.Stdin)
 	}
+
 	var stdoutBuf, stderrBuf bytes.Buffer
-	cmd.Stdout = &stdoutBuf
-	cmd.Stderr = &stderrBuf
+	if obs == nil && idleTimeout > 0 {
+		obs = newCommandObserver("", nil)
+	}
+	if obs != nil {
+		obs.Touch()
+	}
+	stdoutWriter := &streamCaptureWriter{stream: "stdout", buf: &stdoutBuf, obs: obs}
+	stderrWriter := &streamCaptureWriter{stream: "stderr", buf: &stderrBuf, obs: obs}
+	cmd.Stdout = stdoutWriter
+	cmd.Stderr = stderrWriter
 
 	if startErr := cmd.Start(); startErr != nil {
 		return nil, nil, 1, startErr
 	}
 	pid := cmd.Process.Pid
+
+	var idleTriggered atomic.Bool
+	var watchdogStop chan struct{}
+	var watchdogDone chan struct{}
+	if idleTimeout > 0 {
+		watchdogStop = make(chan struct{})
+		watchdogDone = make(chan struct{})
+		pollInterval := idleTimeout / 4
+		if pollInterval > time.Second {
+			pollInterval = time.Second
+		}
+		if pollInterval < 10*time.Millisecond {
+			pollInterval = 10 * time.Millisecond
+		}
+		go func() {
+			defer close(watchdogDone)
+			ticker := time.NewTicker(pollInterval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-watchdogStop:
+					return
+				case <-attemptCtx.Done():
+					return
+				case <-ticker.C:
+					if time.Since(obs.LastActivity()) >= idleTimeout {
+						if ctx.Err() == nil {
+							idleTriggered.Store(true)
+						}
+						cancelAttempt()
+						return
+					}
+				}
+			}
+		}()
+	}
 
 	done := make(chan error, 1)
 	go func() {
@@ -593,11 +651,15 @@ func runCommandWithPgid(ctx context.Context, cmdSpec CommandSpec, execDir string
 	var waitErr error
 	select {
 	case waitErr = <-done:
-		if ctx.Err() != nil {
+		if attemptCtx.Err() != nil {
 			_ = syscall.Kill(-pid, syscall.SIGKILL)
-			waitErr = ctx.Err()
+			if idleTriggered.Load() && ctx.Err() == nil {
+				waitErr = fmt.Errorf("%w: no stdout/stderr activity for %s", ErrIdleTimeout, idleTimeout)
+			} else if ctx.Err() != nil {
+				waitErr = ctx.Err()
+			}
 		}
-	case <-ctx.Done():
+	case <-attemptCtx.Done():
 		_ = syscall.Kill(-pid, syscall.SIGTERM)
 		select {
 		case waitErr = <-done:
@@ -607,10 +669,20 @@ func runCommandWithPgid(ctx context.Context, cmdSpec CommandSpec, execDir string
 		}
 		// Ensure no surviving grandchildren remain in the process group.
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
-		if ctx.Err() != nil {
+		if idleTriggered.Load() && ctx.Err() == nil {
+			waitErr = fmt.Errorf("%w: no stdout/stderr activity for %s", ErrIdleTimeout, idleTimeout)
+		} else if ctx.Err() != nil {
 			waitErr = ctx.Err()
 		}
 	}
+
+	if watchdogStop != nil {
+		close(watchdogStop)
+		<-watchdogDone
+	}
+
+	stdoutWriter.Flush()
+	stderrWriter.Flush()
 
 	code := 0
 	if waitErr != nil {
@@ -661,6 +733,7 @@ func RunSingle(ctx context.Context, home string, req RunRequest) (*RunRecord, er
 
 	allowedTools := CleanAllowedTools(req.AllowedTools)
 	strictMCP := req.StrictMCP
+	idleTimeout := DefaultIdleTimeout
 	if cfg := ActiveConfig(); cfg != nil {
 		if len(allowedTools) == 0 && len(cfg.AllowedTools) > 0 {
 			allowedTools = CleanAllowedTools(cfg.AllowedTools)
@@ -668,6 +741,22 @@ func RunSingle(ctx context.Context, home string, req RunRequest) (*RunRecord, er
 		if !req.StrictMCPSet {
 			strictMCP = cfg.StrictMCP
 		}
+		if cfg.IdleTimeoutSec != nil {
+			if *cfg.IdleTimeoutSec <= 0 {
+				idleTimeout = 0
+			} else {
+				idleTimeout = time.Duration(*cfg.IdleTimeoutSec) * time.Second
+			}
+		}
+	}
+	if req.IdleTimeoutSet {
+		if req.IdleTimeout <= 0 {
+			idleTimeout = 0
+		} else {
+			idleTimeout = req.IdleTimeout
+		}
+	} else if req.IdleTimeout > 0 {
+		idleTimeout = req.IdleTimeout
 	}
 	if req.Cwd == "" {
 		wd, wdErr := os.Getwd()
@@ -781,6 +870,18 @@ func RunSingle(ctx context.Context, home string, req RunRequest) (*RunRecord, er
 	defer cancelRun()
 	runDeadline, _ := runCtx.Deadline()
 
+	var progressTracker *ProgressTracker
+	if !req.Quiet && (req.Progress || stderrIsTerminal()) {
+		progressTracker = NewProgressTracker(req.ProgressOut, chain[0].Spec.Canonical, 0, 0)
+		defer progressTracker.Stop()
+	}
+	obs := newCommandObserver(LiveLogPath(runDir), func(ev LiveEvent) {
+		if progressTracker != nil {
+			progressTracker.Observe(ev)
+		}
+	})
+	defer obs.Close()
+
 	var finalParsed ParsedResult
 	finalCand := chain[0]
 	var finalStripped []string
@@ -796,6 +897,9 @@ Outer:
 	for candIdx, cand := range chain {
 		if runCtx.Err() != nil {
 			break Outer
+		}
+		if progressTracker != nil {
+			progressTracker.SetModel(cand.Spec.Canonical)
 		}
 		claudePermMode := ""
 		claudeAutoFallbackDone := false
@@ -845,8 +949,9 @@ Outer:
 				},
 			)
 
+			obs.WriteAttemptMarker(attemptNum, cand.Backend, cand.Spec.Canonical)
 			attemptStart := time.Now()
-			stdoutBytes, stderrBytes, code, execErr := runCommandWithPgid(runCtx, cmdSpec, execDir, childEnv)
+			stdoutBytes, stderrBytes, code, execErr := runCommandObserved(runCtx, cmdSpec, execDir, childEnv, obs, idleTimeout)
 			attemptElapsed := time.Since(attemptStart)
 
 			var parsed ParsedResult
@@ -886,7 +991,8 @@ Outer:
 
 			ok := execErr == nil && !parsed.IsError && len(parsed.PermissionDenials) == 0
 			ctxDone := runCtx.Err() != nil || errors.Is(execErr, context.DeadlineExceeded) || errors.Is(execErr, context.Canceled)
-			transient := !ok && !ctxDone && len(parsed.PermissionDenials) == 0 && IsTransientError(code, errMsg, string(stderrBytes))
+			idleStalled := !ok && !ctxDone && errors.Is(execErr, ErrIdleTimeout)
+			transient := !ok && !ctxDone && !idleStalled && len(parsed.PermissionDenials) == 0 && IsTransientError(code, errMsg, string(stderrBytes))
 
 			attempts = append(attempts, AttemptRecord{
 				Attempt:     attemptNum,
@@ -898,6 +1004,7 @@ Outer:
 				DurationMS:  attemptElapsed.Milliseconds(),
 				OK:          ok,
 				Transient:   transient,
+				IdleStall:   idleStalled,
 				Error:       errMsg,
 			})
 
@@ -935,14 +1042,20 @@ Outer:
 				try--
 				continue
 			}
-			if transient && try+1 < maxTries && time.Until(runDeadline) >= MinRetryRemainingBudget {
+			if (transient || idleStalled) && try+1 < maxTries && time.Until(runDeadline) >= MinRetryRemainingBudget {
 				backoff := time.Duration(2*(try+1)) * time.Second
+				if idleStalled {
+					backoff = 2 * time.Second
+				}
 				select {
 				case <-time.After(backoff):
 				case <-runCtx.Done():
 					break Outer
 				}
 				continue
+			}
+			if idleStalled && time.Until(runDeadline) < MinRetryRemainingBudget {
+				break Outer
 			}
 			// Non-transient, insufficient budget, or retries exhausted -> try next fallback candidate if any.
 			break
@@ -1017,7 +1130,19 @@ Outer:
 	return rec, nil
 }
 
+type ResumeOptions struct {
+	Timeout        time.Duration
+	IdleTimeout    time.Duration
+	IdleTimeoutSet bool
+	Progress       bool
+	Quiet          bool
+}
+
 func ResumeRun(ctx context.Context, home, runID, prompt string, timeout time.Duration) (*RunRecord, error) {
+	return ResumeRunWithOptions(ctx, home, runID, prompt, ResumeOptions{Timeout: timeout})
+}
+
+func ResumeRunWithOptions(ctx context.Context, home, runID, prompt string, opts ResumeOptions) (*RunRecord, error) {
 	prev, err := LoadRunRecord(home, runID)
 	if err != nil {
 		return nil, err
@@ -1026,40 +1151,48 @@ func ResumeRun(ctx context.Context, home, runID, prompt string, timeout time.Dur
 		return nil, fmt.Errorf("run %s has no recorded backend session_id to resume", runID)
 	}
 	return RunSingle(ctx, home, RunRequest{
-		Model:       prev.Canonical,
-		Effort:      prev.Effort,
-		Mode:        prev.Mode,
-		AuthMode:    string(prev.AuthModeRequested),
-		Cwd:         prev.ExecDir,
-		Prompt:      prompt,
-		Timeout:     timeout,
-		NoFallback:  true,
-		ResumeID:    prev.SessionID,
-		ParentRunID: prev.RunID,
+		Model:          prev.Canonical,
+		Effort:         prev.Effort,
+		Mode:           prev.Mode,
+		AuthMode:       string(prev.AuthModeRequested),
+		Cwd:            prev.ExecDir,
+		Prompt:         prompt,
+		Timeout:        opts.Timeout,
+		IdleTimeout:    opts.IdleTimeout,
+		IdleTimeoutSet: opts.IdleTimeoutSet,
+		Progress:       opts.Progress,
+		Quiet:          opts.Quiet,
+		NoFallback:     true,
+		ResumeID:       prev.SessionID,
+		ParentRunID:    prev.RunID,
 	})
 }
 
 type FanoutRequest struct {
-	Models       []string
-	AltAll       bool
-	CallerFamily string
-	Tier         string
-	Effort       string
-	Mode         ExecMode
-	AuthMode     string
-	Cwd          string
-	Prompt       string
-	Worktree     bool
-	UnsafeYolo   bool
-	CodexProfile string
-	Timeout      time.Duration
-	Retries      int
-	RetriesSet   bool
-	NoFallback   bool
-	AllowedTools []string
-	StrictMCP    bool
-	StrictMCPSet bool
-	Concurrency  int
+	Models         []string
+	AltAll         bool
+	CallerFamily   string
+	Tier           string
+	Effort         string
+	Mode           ExecMode
+	AuthMode       string
+	Cwd            string
+	Prompt         string
+	Worktree       bool
+	UnsafeYolo     bool
+	CodexProfile   string
+	Timeout        time.Duration
+	IdleTimeout    time.Duration
+	IdleTimeoutSet bool
+	Progress       bool
+	Quiet          bool
+	Retries        int
+	RetriesSet     bool
+	NoFallback     bool
+	AllowedTools   []string
+	StrictMCP      bool
+	StrictMCPSet   bool
+	Concurrency    int
 }
 
 func RunFanout(ctx context.Context, home string, req FanoutRequest) ([]*RunRecord, error) {
@@ -1134,24 +1267,28 @@ func RunFanout(ctx context.Context, home string, req FanoutRequest) ([]*RunRecor
 				eff = hints[s.Canonical]
 			}
 			rec, runErr := RunSingle(ctx, home, RunRequest{
-				Model:        s.Canonical,
-				CallerFamily: string(callerFam),
-				Effort:       eff,
-				Mode:         req.Mode,
-				AuthMode:     req.AuthMode,
-				Cwd:          req.Cwd,
-				Prompt:       req.Prompt,
-				Worktree:     req.Worktree,
-				UnsafeYolo:   req.UnsafeYolo,
-				CodexProfile: req.CodexProfile,
-				Timeout:      req.Timeout,
-				Retries:      req.Retries,
-				RetriesSet:   req.RetriesSet,
-				NoFallback:   req.NoFallback,
-				AllowedTools: req.AllowedTools,
-				StrictMCP:    req.StrictMCP,
-				StrictMCPSet: req.StrictMCPSet,
-				IsFanout:     true,
+				Model:          s.Canonical,
+				CallerFamily:   string(callerFam),
+				Effort:         eff,
+				Mode:           req.Mode,
+				AuthMode:       req.AuthMode,
+				Cwd:            req.Cwd,
+				Prompt:         req.Prompt,
+				Worktree:       req.Worktree,
+				UnsafeYolo:     req.UnsafeYolo,
+				CodexProfile:   req.CodexProfile,
+				Timeout:        req.Timeout,
+				IdleTimeout:    req.IdleTimeout,
+				IdleTimeoutSet: req.IdleTimeoutSet,
+				Progress:       req.Progress,
+				Quiet:          req.Quiet,
+				Retries:        req.Retries,
+				RetriesSet:     req.RetriesSet,
+				NoFallback:     req.NoFallback,
+				AllowedTools:   req.AllowedTools,
+				StrictMCP:      req.StrictMCP,
+				StrictMCPSet:   req.StrictMCPSet,
+				IsFanout:       true,
 			})
 			if runErr != nil && rec == nil {
 				rec = &RunRecord{

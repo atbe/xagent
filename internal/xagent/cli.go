@@ -51,6 +51,8 @@ func RunCLI(args []string) int {
 		return cmdList(home, args[1:])
 	case "show":
 		return cmdShow(home, args[1:])
+	case "logs":
+		return cmdLogs(home, args[1:])
 	case "stats":
 		return cmdStats(home, args[1:])
 	case "cleanup":
@@ -97,6 +99,7 @@ Commands:
   resume       Continue an existing run_id with a follow-up prompt
   list         List recent delegated runs and their statuses
   show         Show full metadata, auth verification, attempts, diff stat, and output for a run_id
+  logs         Print or follow (-f) live turn/tool activity for a run_id
   stats        Show local cross-agent collaboration stats and shareable scorecard (--since, --share, --svg, --json)
   cleanup      Remove a run's isolated git worktree/branch (or --stale for crashed runs)
   install-mcp  Idempotently register 'xagent mcp' in claude, codex, agy, and opencode
@@ -115,6 +118,7 @@ Examples:
   xagent fanout --alt-all --tier balanced --mode read --prompt "Review this diff for bugs and races"
   xagent run --model gpt-6.2-sol --mode write --worktree --prompt-file task.md --json
   xagent resume run-20261205-125501-a1b2 --prompt "Fix finding #2 and re-run tests"
+  xagent logs run-20261205-125501-a1b2 -f
   xagent cleanup --stale
   xagent stats --since 7d --share
   xagent update --check
@@ -212,7 +216,7 @@ func cmdDoctor(home string, args []string) int {
 		fmt.Printf("Detected caller: cli=%s family=%s\n\n", callerCLI, callerFam)
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "BACKEND\tREADY\tAUTH_MODE\tSOURCE\tSUB_LOGIN\tAPI_KEY_ENV\tWILL_STRIP\tDETAIL")
+	_, _ = fmt.Fprintln(w, "BACKEND\tREADY\tAUTH_MODE\tSOURCE\tSUB_LOGIN\tAPI_KEY_ENV\tWILL_STRIP\tDETAIL\tFIX")
 	for _, b := range ExecutionBackends {
 		h := health[b]
 		ready := "no"
@@ -239,14 +243,18 @@ func cmdDoctor(home string, args []string) int {
 		if src == "" {
 			src = "-"
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			h.Backend, ready, h.AuthMode, src, sub, apiEnv, strips, h.AuthNote)
+		fix := h.Remediation
+		if fix == "" {
+			fix = "-"
+		}
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			h.Backend, ready, h.AuthMode, src, sub, apiEnv, strips, h.AuthNote, fix)
 	}
 	_ = w.Flush()
 
 	fmt.Println("\nMCP hosts:")
 	wm := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(wm, "HOST\tROLE\tINSTALLED\tMCP_REGISTERED\tCONFIG")
+	_, _ = fmt.Fprintln(wm, "HOST\tROLE\tINSTALLED\tMCP_REGISTERED\tCONFIG\tFIX")
 	for _, m := range mcpHosts {
 		inst := "no"
 		if m.Installed {
@@ -256,7 +264,11 @@ func cmdDoctor(home string, args []string) int {
 		if m.Registered {
 			reg = "yes"
 		}
-		_, _ = fmt.Fprintf(wm, "%s\t%s\t%s\t%s\t%s\n", m.Host, m.Role, inst, reg, m.ConfigPath)
+		fix := m.Remediation
+		if fix == "" {
+			fix = "-"
+		}
+		_, _ = fmt.Fprintf(wm, "%s\t%s\t%s\t%s\t%s\t%s\n", m.Host, m.Role, inst, reg, m.ConfigPath, fix)
 	}
 	_ = wm.Flush()
 
@@ -277,7 +289,7 @@ func cmdDoctor(home string, args []string) int {
 	if *probe {
 		fmt.Println("\nLive auth probes (poisoned API keys injected and stripped under subscription mode):")
 		wp := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-		_, _ = fmt.Fprintln(wp, "BACKEND\tMODEL\tRESULT\tAUTH_USED\tSTRIPPED_ENV\tDURATION\tOUTPUT_OR_ERROR")
+		_, _ = fmt.Fprintln(wp, "BACKEND\tMODEL\tRESULT\tAUTH_USED\tSTRIPPED_ENV\tDURATION\tOUTPUT_OR_ERROR\tFIX")
 		for _, p := range probes {
 			resStr := "PASS"
 			msg := p.Output
@@ -293,8 +305,12 @@ func cmdDoctor(home string, args []string) int {
 			if src == "" {
 				src = "-"
 			}
-			_, _ = fmt.Fprintf(wp, "%s\t%s\t%s\t%s\t%s\t%dms\t%s\n",
-				p.Backend, p.Model, resStr, src, stripped, p.DurationMS, msg)
+			fix := p.Remediation
+			if fix == "" {
+				fix = "-"
+			}
+			_, _ = fmt.Fprintf(wp, "%s\t%s\t%s\t%s\t%s\t%dms\t%s\t%s\n",
+				p.Backend, p.Model, resStr, src, stripped, p.DurationMS, msg, fix)
 		}
 		_ = wp.Flush()
 	}
@@ -345,7 +361,10 @@ func cmdRun(home string, args []string) int {
 	unsafeYolo := fs.Bool("unsafe-yolo", false, "bypass backend permission/sandbox prompts in write mode")
 	codexProfile := fs.String("codex-profile", "", "optional codex -p profile override")
 	timeout := fs.Duration("timeout", 10*time.Minute, "total execution timeout")
-	retries := fs.Int("retries", 1, "fast transient failure retries per candidate (0 disables)")
+	idleTimeout := fs.Duration("idle-timeout", DefaultIdleTimeout, "idle stall timeout with 0 bytes stdout/stderr (0 disables)")
+	progress := fs.Bool("progress", false, "emit throttled stderr progress heartbeat (auto on TTY)")
+	quiet := fs.Bool("quiet", false, "suppress stderr progress heartbeat even on TTY")
+	retries := fs.Int("retries", 1, "fast transient/idle-stall failure retries per candidate (0 disables)")
 	noFallback := fs.Bool("no-fallback", false, "disable fallback backend/sibling self-healing")
 	allowedToolsFlag := fs.String("allowed-tools", "", "comma-separated tool allowlist passed to Claude (e.g. 'Bash(git *),Read')")
 	strictMCP := fs.Bool("strict-mcp", false, "pass --strict-mcp-config to Claude (default false so configured MCP servers work)")
@@ -355,10 +374,18 @@ func cmdRun(home string, args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if *idleTimeout < 0 {
+		fmt.Fprintf(os.Stderr, "error: --idle-timeout must be >= 0 (got %s)\n", *idleTimeout)
+		return 2
+	}
 	strictMCPSet := false
+	idleTimeoutSet := false
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "strict-mcp" {
+		switch f.Name {
+		case "strict-mcp":
 			strictMCPSet = true
+		case "idle-timeout":
+			idleTimeoutSet = true
 		}
 	})
 
@@ -383,24 +410,28 @@ func cmdRun(home string, args []string) int {
 	defer stop()
 
 	rec, err := RunSingle(runCtx, home, RunRequest{
-		Model:        *model,
-		CallerFamily: *callerFamily,
-		Tier:         *tier,
-		Effort:       *effort,
-		Mode:         mode,
-		AuthMode:     *authMode,
-		Cwd:          *cwd,
-		Prompt:       prompt,
-		Worktree:     *worktree,
-		UnsafeYolo:   *unsafeYolo,
-		CodexProfile: *codexProfile,
-		Timeout:      *timeout,
-		Retries:      *retries,
-		RetriesSet:   true,
-		NoFallback:   *noFallback,
-		AllowedTools: ParseAllowedTools(*allowedToolsFlag),
-		StrictMCP:    *strictMCP,
-		StrictMCPSet: strictMCPSet,
+		Model:          *model,
+		CallerFamily:   *callerFamily,
+		Tier:           *tier,
+		Effort:         *effort,
+		Mode:           mode,
+		AuthMode:       *authMode,
+		Cwd:            *cwd,
+		Prompt:         prompt,
+		Worktree:       *worktree,
+		UnsafeYolo:     *unsafeYolo,
+		CodexProfile:   *codexProfile,
+		Timeout:        *timeout,
+		IdleTimeout:    *idleTimeout,
+		IdleTimeoutSet: idleTimeoutSet,
+		Progress:       *progress,
+		Quiet:          *quiet,
+		Retries:        *retries,
+		RetriesSet:     true,
+		NoFallback:     *noFallback,
+		AllowedTools:   ParseAllowedTools(*allowedToolsFlag),
+		StrictMCP:      *strictMCP,
+		StrictMCPSet:   strictMCPSet,
 	})
 	if err != nil {
 		if *asJSON {
@@ -439,7 +470,10 @@ func cmdFanout(home string, args []string) int {
 	unsafeYolo := fs.Bool("unsafe-yolo", false, "bypass backend prompts in write mode")
 	codexProfile := fs.String("codex-profile", "", "optional codex -p profile override")
 	timeout := fs.Duration("timeout", 10*time.Minute, "per-model total timeout")
-	retries := fs.Int("retries", 1, "fast transient failure retries per candidate (0 disables)")
+	idleTimeout := fs.Duration("idle-timeout", DefaultIdleTimeout, "idle stall timeout with 0 bytes stdout/stderr (0 disables)")
+	progress := fs.Bool("progress", false, "emit throttled stderr progress heartbeat (auto on TTY)")
+	quiet := fs.Bool("quiet", false, "suppress stderr progress heartbeat even on TTY")
+	retries := fs.Int("retries", 1, "fast transient/idle-stall failure retries per candidate (0 disables)")
 	noFallback := fs.Bool("no-fallback", false, "disable fallback backend/sibling self-healing")
 	allowedToolsFlag := fs.String("allowed-tools", "", "comma-separated tool allowlist passed to Claude (e.g. 'Bash(git *),Read')")
 	strictMCP := fs.Bool("strict-mcp", false, "pass --strict-mcp-config to Claude (default false so configured MCP servers work)")
@@ -450,10 +484,18 @@ func cmdFanout(home string, args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if *idleTimeout < 0 {
+		fmt.Fprintf(os.Stderr, "error: --idle-timeout must be >= 0 (got %s)\n", *idleTimeout)
+		return 2
+	}
 	strictMCPSet := false
+	idleTimeoutSet := false
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "strict-mcp" {
+		switch f.Name {
+		case "strict-mcp":
 			strictMCPSet = true
+		case "idle-timeout":
+			idleTimeoutSet = true
 		}
 	})
 
@@ -482,26 +524,30 @@ func cmdFanout(home string, args []string) int {
 	defer stop()
 
 	recs, err := RunFanout(fanoutCtx, home, FanoutRequest{
-		Models:       models,
-		AltAll:       *altAll || len(models) == 0,
-		CallerFamily: *callerFamily,
-		Tier:         *tier,
-		Effort:       *effort,
-		Mode:         mode,
-		AuthMode:     *authMode,
-		Cwd:          *cwd,
-		Prompt:       prompt,
-		Worktree:     *worktree,
-		UnsafeYolo:   *unsafeYolo,
-		CodexProfile: *codexProfile,
-		Timeout:      *timeout,
-		Retries:      *retries,
-		RetriesSet:   true,
-		NoFallback:   *noFallback,
-		AllowedTools: ParseAllowedTools(*allowedToolsFlag),
-		StrictMCP:    *strictMCP,
-		StrictMCPSet: strictMCPSet,
-		Concurrency:  *concurrency,
+		Models:         models,
+		AltAll:         *altAll || len(models) == 0,
+		CallerFamily:   *callerFamily,
+		Tier:           *tier,
+		Effort:         *effort,
+		Mode:           mode,
+		AuthMode:       *authMode,
+		Cwd:            *cwd,
+		Prompt:         prompt,
+		Worktree:       *worktree,
+		UnsafeYolo:     *unsafeYolo,
+		CodexProfile:   *codexProfile,
+		Timeout:        *timeout,
+		IdleTimeout:    *idleTimeout,
+		IdleTimeoutSet: idleTimeoutSet,
+		Progress:       *progress,
+		Quiet:          *quiet,
+		Retries:        *retries,
+		RetriesSet:     true,
+		NoFallback:     *noFallback,
+		AllowedTools:   ParseAllowedTools(*allowedToolsFlag),
+		StrictMCP:      *strictMCP,
+		StrictMCPSet:   strictMCPSet,
+		Concurrency:    *concurrency,
 	})
 	if err != nil && len(recs) == 0 {
 		if *asJSON {
@@ -537,7 +583,7 @@ func cmdFanout(home string, args []string) int {
 
 func cmdResume(home string, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: xagent resume <run_id> [--prompt ... | --prompt-file ... | stdin] [--timeout 10m] [--json]")
+		fmt.Fprintln(os.Stderr, "usage: xagent resume <run_id> [--prompt ... | --prompt-file ... | stdin] [--timeout 10m] [--idle-timeout 3m] [--progress] [--quiet] [--json]")
 		return 2
 	}
 	runID := args[0]
@@ -545,10 +591,23 @@ func cmdResume(home string, args []string) int {
 	promptFlag := fs.String("prompt", "", "follow-up prompt text")
 	promptFile := fs.String("prompt-file", "", "path to prompt file")
 	timeout := fs.Duration("timeout", 10*time.Minute, "execution timeout")
+	idleTimeout := fs.Duration("idle-timeout", DefaultIdleTimeout, "idle stall timeout with 0 bytes stdout/stderr (0 disables)")
+	progress := fs.Bool("progress", false, "emit throttled stderr progress heartbeat (auto on TTY)")
+	quiet := fs.Bool("quiet", false, "suppress stderr progress heartbeat even on TTY")
 	asJSON := fs.Bool("json", false, "output JSON")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
+	if *idleTimeout < 0 {
+		fmt.Fprintf(os.Stderr, "error: --idle-timeout must be >= 0 (got %s)\n", *idleTimeout)
+		return 2
+	}
+	idleTimeoutSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "idle-timeout" {
+			idleTimeoutSet = true
+		}
+	})
 	prompt, err := readPromptArg(*promptFlag, *promptFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -558,7 +617,13 @@ func cmdResume(home string, args []string) int {
 	resumeCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	rec, err := ResumeRun(resumeCtx, home, runID, prompt, *timeout)
+	rec, err := ResumeRunWithOptions(resumeCtx, home, runID, prompt, ResumeOptions{
+		Timeout:        *timeout,
+		IdleTimeout:    *idleTimeout,
+		IdleTimeoutSet: idleTimeoutSet,
+		Progress:       *progress,
+		Quiet:          *quiet,
+	})
 	if err != nil {
 		if *asJSON {
 			return printJSON(map[string]any{"error": err.Error(), "record": rec})
@@ -641,6 +706,45 @@ func cmdShow(home string, args []string) int {
 		return printJSON(rec)
 	}
 	printRunText(rec)
+	return 0
+}
+
+func cmdLogs(home string, args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: xagent logs <run_id> [-f|--follow] [--raw]")
+		return 2
+	}
+	var runID string
+	var flagArgs []string
+	for _, a := range args {
+		if runID == "" && !strings.HasPrefix(a, "-") {
+			runID = a
+			continue
+		}
+		flagArgs = append(flagArgs, a)
+	}
+	fs := flag.NewFlagSet("logs", flag.ContinueOnError)
+	followShort := fs.Bool("f", false, "follow live activity until run completes or SIGINT")
+	followLong := fs.Bool("follow", false, "follow live activity until run completes or SIGINT")
+	raw := fs.Bool("raw", false, "print raw JSONL lines from live.jsonl")
+	if err := fs.Parse(flagArgs); err != nil {
+		return 2
+	}
+	if runID == "" && fs.NArg() > 0 {
+		runID = fs.Arg(0)
+	}
+	if runID == "" {
+		fmt.Fprintln(os.Stderr, "usage: xagent logs <run_id> [-f|--follow] [--raw]")
+		return 2
+	}
+
+	logCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := StreamRunLogs(logCtx, home, runID, *followShort || *followLong, *raw, os.Stdout); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
 	return 0
 }
 
