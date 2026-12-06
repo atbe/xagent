@@ -2,6 +2,10 @@
 
 All notable changes to `xagent` are documented here.
 
+## Unreleased
+
+- **Fix: agy login detection on keyring builds**: agy 1.5.x keeps its OAuth token in the OS keyring (macOS Keychain), not `~/.gemini/antigravity-cli/antigravity-oauth-token`, so xagent reported a signed-in agy as unauthenticated and refused every Gemini delegation. When the token file is absent, xagent now asks `agy models`, which lists Gemini models only when signed in.
+
 ## v0.3.0
 
 - **Local analytics & shareable scorecards (`xagent stats` & MCP `delegate_stats`)**: 100% local analytics aggregated from `~/.local/state/xagent/runs/` (total runs, pass rate, streaks, subscription share, API keys stripped, p50/p90/max latency, target families, top models, cross-family collaboration matrix, 14-day activity sparkline), with `--since`, `--share` (screenshot-ready zero-PII terminal card), `--svg <path>` (exportable dark-mode SVG scorecard), and `--json`.
