@@ -27,7 +27,8 @@ func TestResolveModelsAndEfforts(t *testing.T) {
 		{"fable", "claude-fable-5.2", FamilyAnthropic, BackendClaude, "", "low", "claude-fable-5-2"},
 		{"claude-haiku-5.5", "claude-haiku-5.5", FamilyAnthropic, BackendClaude, "", "low", "claude-haiku-5-5"},
 		{"haiku", "claude-haiku-5.5", FamilyAnthropic, BackendClaude, "", "medium", "claude-haiku-5-5"},
-		{"gpt-6.2-astra", "gpt-6.2-astra", FamilyOpenAI, BackendCodex, "", "xhigh", "gpt-6.2-astra"},
+		{"gpt-6.3-astra", "gpt-6.3-astra", FamilyOpenAI, BackendCodex, "", "xhigh", "gpt-6.3-astra"},
+		{"gpt-6.2-astra", "gpt-6.3-astra", FamilyOpenAI, BackendCodex, "", "xhigh", "gpt-6.3-astra"},
 		{"gpt-6.2-sol", "gpt-6.2-sol", FamilyOpenAI, BackendCodex, "", "high", "gpt-6.2-sol"},
 		{"gpt-6-luna", "gpt-6-luna", FamilyOpenAI, BackendCodex, "", "low", "gpt-6-luna"},
 		{"luna", "gpt-6-luna", FamilyOpenAI, BackendCodex, "", "", "gpt-6-luna"},
@@ -259,7 +260,7 @@ func TestAlternativeFamilySelectionAndCallerDetection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(alts) != 2 || alts[0].Canonical != "gpt-6.2-astra" || alts[1].Canonical != "gemini-4-carbon" {
+	if len(alts) != 2 || alts[0].Canonical != "gpt-6.3-astra" || alts[1].Canonical != "gemini-4-carbon" {
 		t.Fatalf("unexpected anthropic flagship alts: %+v", alts)
 	}
 
@@ -416,8 +417,8 @@ func TestBuildCommandsAndMCPInstall(t *testing.T) {
 	}
 
 	// Codex subscription mode passes -c model_provider="openai"
-	astra, _, _ := ResolveModel("gpt-6.2-astra")
-	c = BuildCommand(BackendCodex, astra, "/bin/codex", "gpt-6.2-astra", "high", ModeWrite, AuthSourceSubscription, "/repo", "continue", "/tmp/p.md", "thread-99", "/tmp/last.md", "", false, false, 2*time.Minute)
+	astra, _, _ := ResolveModel("gpt-6.3-astra")
+	c = BuildCommand(BackendCodex, astra, "/bin/codex", "gpt-6.3-astra", "high", ModeWrite, AuthSourceSubscription, "/repo", "continue", "/tmp/p.md", "thread-99", "/tmp/last.md", "", false, false, 2*time.Minute)
 	joined = strings.Join(c.Args, " ")
 	for _, want := range []string{"exec resume", `sandbox_mode="workspace-write"`, `approval_policy="never"`, `model_provider="openai"`, "thread-99 -"} {
 		if !strings.Contains(joined, want) {
@@ -426,17 +427,17 @@ func TestBuildCommandsAndMCPInstall(t *testing.T) {
 	}
 
 	// Codex api-key mode must NOT force subscription-only model_provider override
-	cKey := BuildCommand(BackendCodex, astra, "/bin/codex", "gpt-6.2-astra", "high", ModeRead, AuthSourceAPIKey, "/repo", "inspect", "/tmp/p.md", "", "/tmp/last.md", "", false, false, 2*time.Minute)
+	cKey := BuildCommand(BackendCodex, astra, "/bin/codex", "gpt-6.3-astra", "high", ModeRead, AuthSourceAPIKey, "/repo", "inspect", "/tmp/p.md", "", "/tmp/last.md", "", false, false, 2*time.Minute)
 	if strings.Contains(strings.Join(cKey.Args, " "), `model_provider="openai"`) {
 		t.Errorf("codex api-key mode should not force model_provider=openai: %v", cKey.Args)
 	}
 
 	// Self-healing bypass on Linux hosts with userns=1
-	cBypass := BuildCommand(BackendCodex, astra, "/bin/codex", "gpt-6.2-astra", "high", ModeWrite, AuthSourceSubscription, "/wt", "edit", "/tmp/p.md", "", "/tmp/last.md", "", false, true, 2*time.Minute)
+	cBypass := BuildCommand(BackendCodex, astra, "/bin/codex", "gpt-6.3-astra", "high", ModeWrite, AuthSourceSubscription, "/wt", "edit", "/tmp/p.md", "", "/tmp/last.md", "", false, true, 2*time.Minute)
 	if !strings.Contains(strings.Join(cBypass.Args, " "), "--sandbox danger-full-access") {
 		t.Errorf("expected danger-full-access when codexUsernsWorktreeBypass=true (write): %v", cBypass.Args)
 	}
-	cReadBypass := BuildCommand(BackendCodex, astra, "/bin/codex", "gpt-6.2-astra", "high", ModeRead, AuthSourceSubscription, "/repo", "inspect", "/tmp/p.md", "", "/tmp/last.md", "", false, true, 2*time.Minute)
+	cReadBypass := BuildCommand(BackendCodex, astra, "/bin/codex", "gpt-6.3-astra", "high", ModeRead, AuthSourceSubscription, "/repo", "inspect", "/tmp/p.md", "", "/tmp/last.md", "", false, true, 2*time.Minute)
 	if !strings.Contains(strings.Join(cReadBypass.Args, " "), "--sandbox danger-full-access") {
 		t.Errorf("expected danger-full-access when codexUsernsWorktreeBypass=true (read): %v", cReadBypass.Args)
 	}
@@ -685,7 +686,7 @@ func TestMCPServerAndPersistence(t *testing.T) {
 		RunID:             "run-test-001",
 		Status:            "completed",
 		CreatedAt:         time.Now(),
-		Canonical:         "gpt-6.2-astra",
+		Canonical:         "gpt-6.3-astra",
 		Family:            FamilyOpenAI,
 		Backend:           BackendCodex,
 		Mode:              ModeRead,
@@ -703,7 +704,7 @@ func TestMCPServerAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded, err := LoadRunRecord(home, "run-test-001")
-	if err != nil || loaded.Canonical != "gpt-6.2-astra" || loaded.AuthSourceUsed != AuthSourceSubscription || len(loaded.StrippedEnvVars) != 1 {
+	if err != nil || loaded.Canonical != "gpt-6.3-astra" || loaded.AuthSourceUsed != AuthSourceSubscription || len(loaded.StrippedEnvVars) != 1 {
 		t.Fatalf("LoadRunRecord mismatch: %+v, err=%v", loaded, err)
 	}
 	if _, err := LoadRunRecord(home, "../escape"); err == nil {

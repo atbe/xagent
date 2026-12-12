@@ -24,7 +24,7 @@ Zero external dependencies. Subscription-first by default so you never accidenta
 Asking the same model family to review its own code is like grading your own exam: it shares the exact same blind spots, habits, and rationalizations.
 
 When you bring in a different model family, something fun happens:
-- **Real adversarial reviews**: A Claude diff reviewed by GPT-6.2 and Gemini 4 catches race conditions, silent edge cases, and questionable assumptions that a self-review happily waves through.
+- **Real adversarial reviews**: A Claude diff reviewed by GPT-6.3 and Gemini 4 catches race conditions, silent edge cases, and questionable assumptions that a self-review happily waves through.
 - **Play to each model's strengths**: Keep your favorite daily driver as your main orchestrator, send narrow retrieval chores to a fast `simple` model, and call in a `flagship` sibling from another lab when you hit a gnarly systems or security trade-off.
 - **Use what you already pay for**: Many developers already have Claude, ChatGPT/Codex, and Antigravity subscriptions logged in on the same laptop. `xagent` wires them together over MCP in 30 seconds without asking you to mint and fund three separate API keys.
 
@@ -255,7 +255,7 @@ Match the model tier to the problem instead of throwing a flagship model at a gr
 
 | Tier | Anthropic (`claude`) | OpenAI (`codex`) | Google (`agy`) | Reach for this when... |
 | --- | --- | --- | --- | --- |
-| **`flagship`** | `claude-fable-5.2` ($8 / $40) | `gpt-6.2-astra` (~$8 / $40) | `gemini-4-carbon` ($4 / $20) | Hard architectural trade-offs, adversarial security audits, tricky concurrency or math |
+| **`flagship`** | `claude-fable-5.2` ($8 / $40) | `gpt-6.3-astra` (~$8 / $40) | `gemini-4-carbon` ($4 / $20) | Hard architectural trade-offs, adversarial security audits, tricky concurrency or math |
 | **`balanced`** *(default)* | `claude-opus-5.5` ($4 / $20) | `gpt-6.2-sol` (~$2 / $10) | `gemini-4-neon` ($3 / $15) | Everyday PR reviews, multi-file refactors, default cross-family second opinions |
 | **`simple`** | `claude-haiku-5.5` ($0.10 / $0.50) | `gpt-6-luna` (~$0.10-$0.20 / $0.50-$0.75) | `gemini-4-hydrogen` ($1.50 / $7.50) | Fast scoped retrieval, symbol inventories, log/diff extraction, narrow edits |
 
