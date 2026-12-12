@@ -84,7 +84,7 @@ Use --auth api-key or --auth auto (subscription-first) when you want API key bil
 
 Default 3x3 model roster (tier: flagship / balanced [default] / simple; effort capped at high):
   Anthropic (claude):  claude-fable-5.2 (flagship) | claude-opus-5.5 (balanced) | claude-haiku-5.5 (simple)
-  OpenAI (codex):      gpt-6.2-astra (flagship)    | gpt-6.2-sol (balanced)     | gpt-6-luna (simple)
+  OpenAI (codex):      gpt-6.3-astra (flagship)    | gpt-6.2-sol (balanced)     | gpt-6-luna (simple)
   Google (agy):        gemini-4-carbon (flagship)  | gemini-4-neon (balanced)   | gemini-4-hydrogen (simple)
 
 Usage:

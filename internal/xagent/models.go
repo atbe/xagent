@@ -120,15 +120,15 @@ var PreferredModels = []ModelSpec{
 
 	// OpenAI (codex CLI: capped and defaulted at high; never xhigh/max/ultra)
 	{
-		Canonical:        "gpt-6.2-astra",
+		Canonical:        "gpt-6.3-astra",
 		Family:           FamilyOpenAI,
 		Tier:             TierFlagship,
 		PrimaryBackend:   BackendCodex,
-		NativeID:         "gpt-6.2-astra",
+		NativeID:         "gpt-6.3-astra",
 		SiblingModel:     "gpt-6.2-sol",
 		AllowedEfforts:   []string{"low", "medium", "high"},
 		DefaultEffort:    "high",
-		Aliases:          []string{"astra", "gpt-astra", "openai-flagship"},
+		Aliases:          []string{"astra", "gpt-astra", "gpt-6.2-astra", "openai-flagship"},
 		PricePer1M:       "~$8 in / $40 out",
 		InputPricePer1M:  8.0,
 		CachedPricePer1M: 0.80,
@@ -142,7 +142,7 @@ var PreferredModels = []ModelSpec{
 		Tier:             TierBalanced,
 		PrimaryBackend:   BackendCodex,
 		NativeID:         "gpt-6.2-sol",
-		SiblingModel:     "gpt-6.2-astra",
+		SiblingModel:     "gpt-6.3-astra",
 		AllowedEfforts:   []string{"low", "medium", "high"},
 		DefaultEffort:    "high",
 		Aliases:          []string{"sol", "gpt-sol", "openai", "codex"},
