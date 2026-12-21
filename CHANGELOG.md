@@ -2,6 +2,12 @@
 
 All notable changes to `xagent` are documented here.
 
+## v0.4.2
+
+- **Claude Opus 5.6 and Claude Sonnet 5.6**:
+  - Updated the default Anthropic balanced model from `claude-opus-5.5` to `claude-opus-5.6` (`claude-opus-5-6`, `$4` in / `$20` out / `$0.20` cache read per 1M), keeping `claude-opus-5.5` / `opus-5.5` aliases backwards-compatible and preserving `agy` fallback via `claude-opus-5-5`.
+  - Added `claude-sonnet-5.6` (`claude-sonnet-5-6`, `$2` in / `$10` out / `$0.10` cache read per 1M) as a first-class fast balanced Anthropic model (`--model sonnet` / `anthropic-fast` / `claude-fast`) with `agy` fallback (`claude-sonnet-5-5`) and intra-family sibling fallback between Opus 5.6, Sonnet 5.6, and Haiku 5.5.
+
 ## v0.4.0
 
 - **Live streaming & `--idle-timeout` stall watchdog**:

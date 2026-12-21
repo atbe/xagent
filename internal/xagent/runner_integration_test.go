@@ -86,16 +86,16 @@ func TestHelpersParseModeModelsAndPrompt(t *testing.T) {
 		}
 	}
 
-	specs, _, err := ParseModelList("gpt-6.2-sol, claude-opus-5.5, gpt-6.2-sol, ")
-	if err != nil || len(specs) != 2 || specs[0].Canonical != "gpt-6.2-sol" || specs[1].Canonical != "claude-opus-5.5" {
+	specs, _, err := ParseModelList("gpt-6.2-sol, claude-opus-5.6, gpt-6.2-sol, ")
+	if err != nil || len(specs) != 2 || specs[0].Canonical != "gpt-6.2-sol" || specs[1].Canonical != "claude-opus-5.6" {
 		t.Fatalf("unexpected ParseModelList: %+v, err=%v", specs, err)
 	}
 	if _, _, err := ParseModelList(" , "); err == nil {
 		t.Fatalf("expected error on empty ParseModelList")
 	}
 	names := ModelCanonicalNames()
-	if len(names) < 9 {
-		t.Fatalf("expected >=9 canonical models, got %d", len(names))
+	if len(names) < 10 {
+		t.Fatalf("expected >=10 canonical models, got %d", len(names))
 	}
 
 	pRead := BuildDelegationPrompt("Inspect foo.go", ModeRead, false)
@@ -156,7 +156,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX_SUB_
 
 	// 1. RunSingle on claude proves ANTHROPIC_API_KEY is stripped and subscription auth succeeds.
 	rec, err := RunSingle(context.Background(), home, RunRequest{
-		Model:        "claude-opus-5.5",
+		Model:        "claude-opus-5.6",
 		CallerFamily: "google",
 		Mode:         ModeRead,
 		AuthMode:     "subscription",
@@ -195,7 +195,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX_SUB_
 
 	// 3. RunFanout runs claude + codex in parallel under -race with poisoned API keys stripped.
 	recs, err := RunFanout(context.Background(), home, FanoutRequest{
-		Models:       []string{"claude-opus-5.5", "gpt-6.2-sol"},
+		Models:       []string{"claude-opus-5.6", "gpt-6.2-sol"},
 		CallerFamily: "google",
 		Mode:         ModeRead,
 		AuthMode:     "subscription",
@@ -251,7 +251,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"I_EDITED_A
 
 	// 1. Transient 429 on attempt 1 heals cleanly on retry when remaining budget >= 30s.
 	rec, err := RunSingle(context.Background(), home, RunRequest{
-		Model:        "claude-opus-5.5",
+		Model:        "claude-opus-5.6",
 		CallerFamily: "google",
 		Mode:         ModeRead,
 		AuthMode:     "subscription",

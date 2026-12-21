@@ -70,7 +70,7 @@ func mcpTools() []mcpToolDef {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"model":            map[string]any{"type": "string", "description": "Model name/alias (flagship: claude-fable-5.2, gpt-6.3-astra, gemini-4-carbon; balanced: claude-opus-5.5, gpt-6.2-sol, gemini-4-neon; simple: claude-haiku-5.5, gpt-6-luna, gemini-4-hydrogen) or 'alt'."},
+					"model":            map[string]any{"type": "string", "description": "Model name/alias (flagship: claude-fable-5.2, gpt-6.3-astra, gemini-4-carbon; balanced: claude-opus-5.6, claude-sonnet-5.6 [fast], gpt-6.2-sol, gemini-4-neon; simple: claude-haiku-5.5, gpt-6-luna, gemini-4-hydrogen) or 'alt'."},
 					"caller_family":    map[string]any{"type": "string", "description": "Your own model family to exclude when model='alt' (anthropic, openai, google)."},
 					"tier":             map[string]any{"type": "string", "description": "Tier when model='alt': simple (ultra-cheap workhorse), balanced (default daily driver), or flagship (hardest reasoning)."},
 					"effort":           map[string]any{"type": "string", "description": "Reasoning effort: low, medium, or high (default and max cap: high; never xhigh/max/ultra)."},

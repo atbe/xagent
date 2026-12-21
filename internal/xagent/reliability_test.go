@@ -70,7 +70,7 @@ exit 1
 
 	// 1. Direct RunSingle with Retries=0, RetriesSet=true runs strictly 1 attempt.
 	rec, err := RunSingle(context.Background(), home, RunRequest{
-		Model:        "claude-opus-5.5",
+		Model:        "claude-opus-5.6",
 		CallerFamily: "google",
 		Mode:         ModeRead,
 		AuthMode:     "subscription",
@@ -89,7 +89,7 @@ exit 1
 	// 2. CLI `xagent run --retries 0` runs strictly 1 attempt.
 	_ = os.Remove(countFile)
 	code, out, errOut := captureStdoutStderr(t, func() int {
-		return RunCLI([]string{"run", "--model", "claude-opus-5.5", "--mode", "read", "--cwd", repo, "--retries", "0", "--no-fallback", "--timeout", "60s", "--prompt", "cli zero retries", "--json"})
+		return RunCLI([]string{"run", "--model", "claude-opus-5.6", "--mode", "read", "--cwd", repo, "--retries", "0", "--no-fallback", "--timeout", "60s", "--prompt", "cli zero retries", "--json"})
 	})
 	if code != 1 {
 		t.Fatalf("expected exit 1 on 429, got %d out=%q err=%q", code, out, errOut)
@@ -105,7 +105,7 @@ exit 1
 	// 3. MCP delegate_run with {"retries": 0} runs strictly 1 attempt.
 	_ = os.Remove(countFile)
 	mcpArgs, _ := json.Marshal(map[string]any{
-		"model":       "claude-opus-5.5",
+		"model":       "claude-opus-5.6",
 		"mode":        "read",
 		"cwd":         repo,
 		"retries":     0,
@@ -149,7 +149,7 @@ sleep 30
 
 	start := time.Now()
 	rec, err := RunSingle(context.Background(), home, RunRequest{
-		Model:        "claude-opus-5.5",
+		Model:        "claude-opus-5.6",
 		CallerFamily: "openai",
 		Mode:         ModeRead,
 		AuthMode:     "subscription",
@@ -203,7 +203,7 @@ exit 1
 
 	// Remaining budget < 30s -> must NOT retry even with Retries=2.
 	rec, err := RunSingle(context.Background(), home, RunRequest{
-		Model:        "claude-opus-5.5",
+		Model:        "claude-opus-5.6",
 		CallerFamily: "google",
 		Mode:         ModeRead,
 		AuthMode:     "subscription",
@@ -254,7 +254,7 @@ wait
 	ch := make(chan runOut, 1)
 	go func() {
 		rec, err := RunSingle(ctx, home, RunRequest{
-			Model:        "claude-opus-5.5",
+			Model:        "claude-opus-5.6",
 			CallerFamily: "google",
 			Mode:         ModeRead,
 			AuthMode:     "subscription",
@@ -343,7 +343,7 @@ wait
 		"params": map[string]any{
 			"name": "delegate_run",
 			"arguments": map[string]any{
-				"model":       "claude-opus-5.5",
+				"model":       "claude-opus-5.6",
 				"mode":        "read",
 				"cwd":         repo,
 				"retries":     0,
@@ -417,8 +417,8 @@ wait
 
 func TestClaudePermissionModeAutoFallbackFlagsAndPermissionDenials(t *testing.T) {
 	// 1. Verify BuildCommandWithOptions flags for read, write, allowed_tools, and strict_mcp.
-	opus, _, _ := ResolveModel("claude-opus-5.5")
-	cRead := BuildCommandWithOptions(BackendClaude, opus, "/bin/claude", "claude-opus-5-5", "high", ModeRead, AuthSourceSubscription, "/repo", "inspect", "/tmp/p.md", "", "", CommandOptions{
+	opus, _, _ := ResolveModel("claude-opus-5.6")
+	cRead := BuildCommandWithOptions(BackendClaude, opus, "/bin/claude", "claude-opus-5-6", "high", ModeRead, AuthSourceSubscription, "/repo", "inspect", "/tmp/p.md", "", "", CommandOptions{
 		AllowedTools: []string{"Bash(git *)", "Read"},
 	})
 	joinedRead := strings.Join(cRead.Args, " ")
@@ -431,7 +431,7 @@ func TestClaudePermissionModeAutoFallbackFlagsAndPermissionDenials(t *testing.T)
 		t.Errorf("strict_mcp defaults false; must not pass --strict-mcp-config: %s", joinedRead)
 	}
 
-	cWrite := BuildCommandWithOptions(BackendClaude, opus, "/bin/claude", "claude-opus-5-5", "high", ModeWrite, AuthSourceSubscription, "/repo", "edit", "/tmp/p.md", "", "", CommandOptions{
+	cWrite := BuildCommandWithOptions(BackendClaude, opus, "/bin/claude", "claude-opus-5-6", "high", ModeWrite, AuthSourceSubscription, "/repo", "edit", "/tmp/p.md", "", "", CommandOptions{
 		StrictMCP: true,
 	})
 	joinedWrite := strings.Join(cWrite.Args, " ")
@@ -482,7 +482,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"session_id":"sess-f
 
 	// ModeRead fallback -> plan (even with Retries=0!)
 	recRead, err := RunSingle(context.Background(), home, RunRequest{
-		Model:        "claude-opus-5.5",
+		Model:        "claude-opus-5.6",
 		CallerFamily: "google",
 		Mode:         ModeRead,
 		AuthMode:     "subscription",
@@ -503,7 +503,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"session_id":"sess-f
 
 	// ModeWrite fallback -> acceptEdits
 	recWrite, err := RunSingle(context.Background(), home, RunRequest{
-		Model:        "claude-opus-5.5",
+		Model:        "claude-opus-5.6",
 		CallerFamily: "google",
 		Mode:         ModeWrite,
 		AuthMode:     "subscription",
@@ -538,7 +538,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"session_id":"sess-d
 		"XAGENT_CALLER_FAMILY=google",
 	}
 	recDeny, err := RunSingle(context.Background(), home2, RunRequest{
-		Model:        "claude-opus-5.5",
+		Model:        "claude-opus-5.6",
 		CallerFamily: "google",
 		Mode:         ModeRead,
 		AuthMode:     "subscription",
@@ -590,7 +590,7 @@ echo '{"conversation_id":"c1","status":"SUCCESS","response":"ok"}'
 		model   string
 		backend string
 	}{
-		{"claude-opus-5.5", "claude"},
+		{"claude-opus-5.6", "claude"},
 		{"gemini-4-neon", "agy"},
 	} {
 		repo := initTestGitRepo(t)
@@ -645,7 +645,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"session_id":"s-cfg"
 
 	repo := initTestGitRepo(t)
 	rec, err := RunSingle(context.Background(), home, RunRequest{
-		Model:        "claude-opus-5.5",
+		Model:        "claude-opus-5.6",
 		CallerFamily: "google",
 		Mode:         ModeRead,
 		Cwd:          repo,

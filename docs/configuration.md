@@ -20,14 +20,14 @@ Example `~/.config/xagent/config.json`:
   "idle_timeout_sec": 180,
   "models": [
     {
-      "canonical": "claude-opus-5.5",
+      "canonical": "claude-opus-5.6",
       "family": "anthropic",
       "tier": "balanced",
       "primary_backend": "claude",
-      "native_id": "claude-opus-5-5",
+      "native_id": "claude-opus-5-6",
       "default_effort": "high",
       "allowed_efforts": ["low", "medium", "high"],
-      "sibling_model": "claude-fable-5.2"
+      "sibling_model": "claude-sonnet-5.6"
     }
   ]
 }

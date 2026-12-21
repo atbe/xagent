@@ -88,7 +88,7 @@ func TestComputeStatsAndFormatters(t *testing.T) {
 			RunID:             "run-3",
 			Status:            "failed",
 			CreatedAt:         day3,
-			Canonical:         "claude-opus-5.5",
+			Canonical:         "claude-opus-5.6",
 			Family:            FamilyAnthropic,
 			Backend:           BackendClaude,
 			Mode:              ModeRead,

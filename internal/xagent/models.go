@@ -59,7 +59,7 @@ type ModelSpec struct {
 	AvoidWhen        string   `json:"avoid_when"`
 }
 
-// PreferredModels defines the default 3x3 cross-family roster (flagship, balanced, simple)
+// PreferredModels defines the default cross-family roster (flagship, balanced, simple)
 // across Anthropic (claude), OpenAI (codex), and Google (agy).
 // Override or extend via ~/.config/xagent/config.json if desired.
 var PreferredModels = []ModelSpec{
@@ -70,7 +70,7 @@ var PreferredModels = []ModelSpec{
 		Tier:             TierFlagship,
 		PrimaryBackend:   BackendClaude,
 		NativeID:         "claude-fable-5-2",
-		SiblingModel:     "claude-opus-5.5",
+		SiblingModel:     "claude-opus-5.6",
 		AllowedEfforts:   []string{"low", "medium", "high"},
 		DefaultEffort:    "high",
 		Aliases:          []string{"fable", "fable-5.2", "fable-5-2", "claude-fable-5-2", "anthropic-flagship"},
@@ -82,23 +82,42 @@ var PreferredModels = []ModelSpec{
 		AvoidWhen:        "Routine edits, retrieval, or high-volume tasks (drains quota fastest)",
 	},
 	{
-		Canonical:        "claude-opus-5.5",
+		Canonical:        "claude-opus-5.6",
 		Family:           FamilyAnthropic,
 		Tier:             TierBalanced,
 		PrimaryBackend:   BackendClaude,
-		NativeID:         "claude-opus-5-5",
+		NativeID:         "claude-opus-5-6",
 		FallbackBackend:  BackendAgy,
 		FallbackNative:   "claude-opus-5-5",
-		SiblingModel:     "claude-fable-5.2",
+		SiblingModel:     "claude-sonnet-5.6",
 		AllowedEfforts:   []string{"low", "medium", "high"},
 		DefaultEffort:    "high",
-		Aliases:          []string{"opus", "opus-5.5", "opus-5-5", "claude-opus-5-5", "anthropic", "claude"},
+		Aliases:          []string{"opus", "opus-5.6", "opus-5-6", "claude-opus-5-6", "opus-5.5", "opus-5-5", "claude-opus-5.5", "claude-opus-5-5", "anthropic", "claude"},
 		PricePer1M:       "$4 in / $20 out",
 		InputPricePer1M:  4.0,
-		CachedPricePer1M: 0.40,
+		CachedPricePer1M: 0.20,
 		OutputPricePer1M: 20.0,
-		BestFor:          "Daily coding driver, large refactors, high-trust code reviews, agy fallback",
-		AvoidWhen:        "Simple retrieval, log parsing, or narrow boilerplate",
+		BestFor:          "Daily coding driver, large refactors, high-trust code reviews, vision/spatial tasks, agy fallback",
+		AvoidWhen:        "Simple retrieval, log parsing, or narrow boilerplate (use Sonnet 5.6 or Haiku 5.5)",
+	},
+	{
+		Canonical:        "claude-sonnet-5.6",
+		Family:           FamilyAnthropic,
+		Tier:             TierBalanced,
+		PrimaryBackend:   BackendClaude,
+		NativeID:         "claude-sonnet-5-6",
+		FallbackBackend:  BackendAgy,
+		FallbackNative:   "claude-sonnet-5-5",
+		SiblingModel:     "claude-opus-5.6",
+		AllowedEfforts:   []string{"low", "medium", "high"},
+		DefaultEffort:    "high",
+		Aliases:          []string{"sonnet", "sonnet-5.6", "sonnet-5-6", "claude-sonnet-5-6", "sonnet-5.5", "sonnet-5-5", "claude-sonnet-5.5", "claude-sonnet-5-5", "anthropic-fast", "claude-fast"},
+		PricePer1M:       "$2 in / $10 out",
+		InputPricePer1M:  2.0,
+		CachedPricePer1M: 0.10,
+		OutputPricePer1M: 10.0,
+		BestFor:          "Fast, cost-effective daily Claude coding, PR reviews, iterative test-fix loops (half the cost of Opus 5.6)",
+		AvoidWhen:        "Deepest architectural proofs (use Opus 5.6 or Fable 5.2) or ultra-cheap bulk retrieval (use Haiku 5.5)",
 	},
 	{
 		Canonical:        "claude-haiku-5.5",
@@ -106,7 +125,7 @@ var PreferredModels = []ModelSpec{
 		Tier:             TierSimple,
 		PrimaryBackend:   BackendClaude,
 		NativeID:         "claude-haiku-5-5",
-		SiblingModel:     "claude-opus-5.5",
+		SiblingModel:     "claude-sonnet-5.6",
 		AllowedEfforts:   []string{"low", "medium", "high"},
 		DefaultEffort:    "high",
 		Aliases:          []string{"haiku", "haiku-5.5", "haiku-5-5", "claude-haiku-5-5", "anthropic-simple"},
