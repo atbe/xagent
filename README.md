@@ -256,7 +256,7 @@ Match the model tier to the problem instead of throwing a flagship model at a gr
 | Tier | Anthropic (`claude`) | OpenAI (`codex`) | Google (`agy`) | Reach for this when... |
 | --- | --- | --- | --- | --- |
 | **`flagship`** | `claude-fable-5.2` ($8 / $40) | `gpt-6.3-astra` (~$8 / $40) | `gemini-4-carbon` ($4 / $20) | Hard architectural trade-offs, adversarial security audits, tricky concurrency or math |
-| **`balanced`** *(default)* | `claude-opus-5.5` ($4 / $20) | `gpt-6.2-sol` (~$2 / $10) | `gemini-4-neon` ($3 / $15) | Everyday PR reviews, multi-file refactors, default cross-family second opinions |
+| **`balanced`** *(default)* | `claude-opus-5.6` ($4 / $20), `claude-sonnet-5.6` ($2 / $10, `--model sonnet`) | `gpt-6.2-sol` (~$2 / $10) | `gemini-4-neon` ($3 / $15) | Everyday PR reviews, multi-file refactors, default cross-family second opinions (`sonnet` for fast half-price Claude loops) |
 | **`simple`** | `claude-haiku-5.5` ($0.10 / $0.50) | `gpt-6-luna` (~$0.10-$0.20 / $0.50-$0.75) | `gemini-4-hydrogen` ($1.50 / $7.50) | Fast scoped retrieval, symbol inventories, log/diff extraction, narrow edits |
 
 *Indicative USD per 1M input / output tokens for relative cost intuition. Reasoning effort defaults to and caps at **`high`** across all families (`xhigh`/`max`/`ultra` clamp to `high`). Customize models in `~/.config/xagent/config.json`.*

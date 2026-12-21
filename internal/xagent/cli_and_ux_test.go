@@ -318,7 +318,7 @@ func TestVersionAndUXCommands(t *testing.T) {
 
 	// Models text + json
 	code, out, _ = captureStdoutStderr(t, func() int { return RunCLI([]string{"models"}) })
-	if code != 0 || !strings.Contains(out, "claude-opus-5.5") {
+	if code != 0 || !strings.Contains(out, "claude-opus-5.6") || !strings.Contains(out, "claude-sonnet-5.6") {
 		t.Fatalf("models text failed: %d %q", code, out)
 	}
 	code, out, _ = captureStdoutStderr(t, func() int { return RunCLI([]string{"models", "--json"}) })
@@ -371,7 +371,7 @@ func TestCLIEndToEndLifecycleAndMCPDispatch(t *testing.T) {
 		t.Fatalf("write prompt file: %v", err)
 	}
 	code, out, errOut := captureStdoutStderr(t, func() int {
-		return RunCLI([]string{"run", "--model", "claude-opus-5.5", "--mode", "read", "--cwd", workdir, "--prompt-file", promptFile, "--json"})
+		return RunCLI([]string{"run", "--model", "claude-opus-5.6", "--mode", "read", "--cwd", workdir, "--prompt-file", promptFile, "--json"})
 	})
 	if code != 0 {
 		t.Fatalf("run --json failed: code=%d out=%q err=%q", code, out, errOut)
@@ -399,7 +399,7 @@ func TestCLIEndToEndLifecycleAndMCPDispatch(t *testing.T) {
 
 	// fanout --json and text
 	code, out, _ = captureStdoutStderr(t, func() int {
-		return RunCLI([]string{"fanout", "--models", "claude-opus-5.5,gpt-6.2-sol", "--mode", "read", "--cwd", workdir, "--prompt", "compare", "--json"})
+		return RunCLI([]string{"fanout", "--models", "claude-opus-5.6,gpt-6.2-sol", "--mode", "read", "--cwd", workdir, "--prompt", "compare", "--json"})
 	})
 	if code != 0 || !strings.Contains(out, "CLAUDE_OK") || !strings.Contains(out, "CODEX_OK") {
 		t.Fatalf("fanout --json failed: code=%d out=%q", code, out)
@@ -544,7 +544,7 @@ func TestModelAndBackendHelpers(t *testing.T) {
 		t.Fatalf("expected deep health check available for fake claude")
 	}
 
-	spec, _, err := ResolveModel("claude-opus-5.5")
+	spec, _, err := ResolveModel("claude-opus-5.6")
 	if err != nil {
 		t.Fatalf("ResolveModel: %v", err)
 	}

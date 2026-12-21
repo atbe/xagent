@@ -21,8 +21,13 @@ func TestResolveModelsAndEfforts(t *testing.T) {
 		reqEffort   string
 		wantNative  string
 	}{
-		{"claude-opus-5.5", "claude-opus-5.5", FamilyAnthropic, BackendClaude, "", "high", "claude-opus-5-5"},
-		{"opus", "claude-opus-5.5", FamilyAnthropic, BackendClaude, "", "max", "claude-opus-5-5"},
+		{"claude-opus-5.6", "claude-opus-5.6", FamilyAnthropic, BackendClaude, "", "high", "claude-opus-5-6"},
+		{"claude-opus-5.5", "claude-opus-5.6", FamilyAnthropic, BackendClaude, "", "high", "claude-opus-5-6"},
+		{"opus", "claude-opus-5.6", FamilyAnthropic, BackendClaude, "", "max", "claude-opus-5-6"},
+		{"claude-sonnet-5.6", "claude-sonnet-5.6", FamilyAnthropic, BackendClaude, "", "high", "claude-sonnet-5-6"},
+		{"sonnet", "claude-sonnet-5.6", FamilyAnthropic, BackendClaude, "", "max", "claude-sonnet-5-6"},
+		{"sonnet-5.5", "claude-sonnet-5.6", FamilyAnthropic, BackendClaude, "", "medium", "claude-sonnet-5-6"},
+		{"anthropic-fast", "claude-sonnet-5.6", FamilyAnthropic, BackendClaude, "", "high", "claude-sonnet-5-6"},
 		{"claude-fable-5.2", "claude-fable-5.2", FamilyAnthropic, BackendClaude, "", "", "claude-fable-5-2"},
 		{"fable", "claude-fable-5.2", FamilyAnthropic, BackendClaude, "", "low", "claude-fable-5-2"},
 		{"claude-haiku-5.5", "claude-haiku-5.5", FamilyAnthropic, BackendClaude, "", "low", "claude-haiku-5-5"},
@@ -77,15 +82,26 @@ func TestResolveModelsAndEfforts(t *testing.T) {
 		}
 	}
 
-	opus, _, err := ResolveModel("claude-opus-5.5")
+	opus, _, err := ResolveModel("claude-opus-5.6")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := opus.EffectiveNativeModel(BackendAgy, "xhigh"); got != "claude-opus-5-5-high" {
 		t.Errorf("agy fallback native model = %q, want claude-opus-5-5-high", got)
 	}
-	if got := opus.ClaudeFallbackNative(); got != "claude-fable-5-2" {
-		t.Errorf("opus ClaudeFallbackNative = %q, want claude-fable-5-2", got)
+	if got := opus.ClaudeFallbackNative(); got != "claude-sonnet-5-6" {
+		t.Errorf("opus ClaudeFallbackNative = %q, want claude-sonnet-5-6", got)
+	}
+
+	sonnet, _, err := ResolveModel("claude-sonnet-5.6")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sonnet.EffectiveNativeModel(BackendAgy, "xhigh"); got != "claude-sonnet-5-5-high" {
+		t.Errorf("sonnet agy fallback native model = %q, want claude-sonnet-5-5-high", got)
+	}
+	if got := sonnet.ClaudeFallbackNative(); got != "claude-opus-5-6" {
+		t.Errorf("sonnet ClaudeFallbackNative = %q, want claude-opus-5-6", got)
 	}
 
 	if _, _, err := ResolveModel("nonexistent-model"); err == nil {
@@ -264,12 +280,12 @@ func TestAlternativeFamilySelectionAndCallerDetection(t *testing.T) {
 		t.Fatalf("unexpected anthropic flagship alts: %+v", alts)
 	}
 
-	// Balanced (default) tier from OpenAI -> Anthropic Opus 5.5 + Google Neon
+	// Balanced (default) tier from OpenAI -> Anthropic Opus 5.6 + Google Neon
 	alts, err = SelectAlternativeModels(FamilyOpenAI, TierBalanced, allAvail)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(alts) != 2 || alts[0].Canonical != "claude-opus-5.5" || alts[1].Canonical != "gemini-4-neon" {
+	if len(alts) != 2 || alts[0].Canonical != "claude-opus-5.6" || alts[1].Canonical != "gemini-4-neon" {
 		t.Fatalf("unexpected openai balanced alts: %+v", alts)
 	}
 
@@ -325,22 +341,31 @@ func TestSelfHealingFallbackChainAndTransientErrors(t *testing.T) {
 		BackendAgy:    {Backend: BackendAgy, Available: true, BinPath: "/bin/agy", AuthMode: AuthModeSubscription, AuthSource: AuthSourceSubscription},
 	}
 
-	opus, _, _ := ResolveModel("claude-opus-5.5")
+	opus, _, _ := ResolveModel("claude-opus-5.6")
 	chain, err := BuildFallbackChain(opus, "high", health, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Should be: claude-opus-5.5@claude -> claude-opus-5.5@agy -> claude-fable-5.2@claude (all Anthropic!)
-	if len(chain) != 3 {
-		t.Fatalf("expected 3 fallback candidates for opus, got %d: %+v", len(chain), chain)
+	// Should be: claude-opus-5.6@claude -> claude-opus-5.6@agy (claude-opus-5-5-high) -> claude-sonnet-5.6@claude -> claude-sonnet-5.6@agy (all Anthropic!)
+	if len(chain) != 4 {
+		t.Fatalf("expected 4 fallback candidates for opus, got %d: %+v", len(chain), chain)
 	}
-	if chain[0].Backend != BackendClaude || chain[1].Backend != BackendAgy || chain[2].Spec.Canonical != "claude-fable-5.2" {
+	if chain[0].Backend != BackendClaude || chain[1].Backend != BackendAgy || chain[2].Spec.Canonical != "claude-sonnet-5.6" || chain[2].Backend != BackendClaude || chain[3].Spec.Canonical != "claude-sonnet-5.6" || chain[3].Backend != BackendAgy {
 		t.Fatalf("unexpected fallback chain: %+v", chain)
 	}
 	for _, c := range chain {
 		if c.Spec.Family != FamilyAnthropic {
 			t.Fatalf("fallback violated family invariant: got %s", c.Spec.Family)
 		}
+	}
+
+	sonnet, _, _ := ResolveModel("claude-sonnet-5.6")
+	sChain, err := BuildFallbackChain(sonnet, "high", health, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sChain) != 4 || sChain[0].Backend != BackendClaude || sChain[1].Backend != BackendAgy || sChain[2].Spec.Canonical != "claude-opus-5.6" || sChain[2].Backend != BackendClaude || sChain[3].Spec.Canonical != "claude-opus-5.6" || sChain[3].Backend != BackendAgy {
+		t.Fatalf("unexpected sonnet fallback chain: %+v", sChain)
 	}
 
 	if !IsTransientError(1, "HTTP 429 rate limit exceeded", "") {
@@ -404,10 +429,10 @@ func TestRecursionGuardAndChildEnv(t *testing.T) {
 }
 
 func TestBuildCommandsAndMCPInstall(t *testing.T) {
-	opus, _, _ := ResolveModel("claude-opus-5.5")
-	c := BuildCommand(BackendClaude, opus, "/bin/claude", "claude-opus-5-5", "high", ModeRead, AuthSourceSubscription, "/repo", "check this", "/tmp/p.md", "", "", "", false, false, 2*time.Minute)
+	opus, _, _ := ResolveModel("claude-opus-5.6")
+	c := BuildCommand(BackendClaude, opus, "/bin/claude", "claude-opus-5-6", "high", ModeRead, AuthSourceSubscription, "/repo", "check this", "/tmp/p.md", "", "", "", false, false, 2*time.Minute)
 	joined := strings.Join(c.Args, " ")
-	for _, want := range []string{"--permission-mode auto", "--disallowedTools Edit,Write,NotebookEdit", "--fallback-model claude-fable-5-2", "--no-chrome", "--append-system-prompt"} {
+	for _, want := range []string{"--permission-mode auto", "--disallowedTools Edit,Write,NotebookEdit", "--fallback-model claude-sonnet-5-6", "--no-chrome", "--append-system-prompt"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("claude read cmd missing %q: %s", want, joined)
 		}
@@ -741,7 +766,7 @@ func TestMCPServerAndPersistence(t *testing.T) {
 	if !strings.Contains(byID["2"], `"auth_mode"`) || !strings.Contains(byID["2"], `"allowed_tools"`) || !strings.Contains(byID["2"], `"strict_mcp"`) {
 		t.Fatalf("expected auth_mode/allowed_tools/strict_mcp in tools/list: %s", byID["2"])
 	}
-	if !strings.Contains(byID["3"], "claude-opus-5.5") || !strings.Contains(byID["4"], "run-test-001") || !strings.Contains(byID["5"], "mcp_hosts") {
+	if !strings.Contains(byID["3"], "claude-opus-5.6") || !strings.Contains(byID["3"], "claude-sonnet-5.6") || !strings.Contains(byID["4"], "run-test-001") || !strings.Contains(byID["5"], "mcp_hosts") {
 		t.Fatalf("unexpected MCP responses: 3=%s | 4=%s | 5=%s", byID["3"], byID["4"], byID["5"])
 	}
 }

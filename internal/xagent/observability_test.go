@@ -34,8 +34,8 @@ func TestParseClaudeStreamJSONAndBackCompat(t *testing.T) {
 	}
 
 	// Verify BuildCommand uses stream-json + --verbose for Claude.
-	opus, _, _ := ResolveModel("claude-opus-5.5")
-	cmd := BuildCommandWithOptions(BackendClaude, opus, "/bin/claude", "claude-opus-5-5", "high", ModeRead, AuthSourceSubscription, "/repo", "hi", "/tmp/p.md", "", "", CommandOptions{})
+	opus, _, _ := ResolveModel("claude-opus-5.6")
+	cmd := BuildCommandWithOptions(BackendClaude, opus, "/bin/claude", "claude-opus-5-6", "high", ModeRead, AuthSourceSubscription, "/repo", "hi", "/tmp/p.md", "", "", CommandOptions{})
 	joined := strings.Join(cmd.Args, " ")
 	if !strings.Contains(joined, "--output-format stream-json --verbose") {
 		t.Fatalf("expected --output-format stream-json --verbose in claude args, got: %s", joined)
@@ -83,7 +83,7 @@ echo '{"type":"result","subtype":"success","session_id":"sess-healed","result":"
 
 	// Outer timeout 60s (>= 30s budget), idle timeout 200ms, 1 retry -> heals on attempt 2.
 	rec, err := RunSingle(context.Background(), home, RunRequest{
-		Model:          "claude-opus-5.5",
+		Model:          "claude-opus-5.6",
 		CallerFamily:   "google",
 		Mode:           ModeRead,
 		AuthMode:       "subscription",
@@ -148,7 +148,7 @@ sleep 30
 	// 1. Active stream runs ~300ms total with 200ms idle timeout -> MUST NOT be killed!
 	var progressBuf bytes.Buffer
 	rec, err := RunSingle(context.Background(), home, RunRequest{
-		Model:          "claude-opus-5.5",
+		Model:          "claude-opus-5.6",
 		CallerFamily:   "google",
 		Mode:           ModeRead,
 		AuthMode:       "subscription",
@@ -167,7 +167,7 @@ sleep 30
 	if err != nil || !rec.OK || rec.Output != "STREAM_OK" {
 		t.Fatalf("active streaming process should not be killed by idle timeout: err=%v rec=%+v", err, rec)
 	}
-	if !strings.Contains(progressBuf.String(), "claude-opus-5.5") || !strings.Contains(progressBuf.String(), "last: Read") {
+	if !strings.Contains(progressBuf.String(), "claude-opus-5.6") || !strings.Contains(progressBuf.String(), "last: Read") {
 		t.Fatalf("expected stderr progress heartbeat output, got: %q", progressBuf.String())
 	}
 
@@ -275,7 +275,7 @@ func TestLogsCommandAndFollowMode(t *testing.T) {
 		RunID:        followID,
 		Status:       "running",
 		CreatedAt:    time.Now(),
-		Canonical:    "claude-opus-5.5",
+		Canonical:    "claude-opus-5.6",
 		Backend:      BackendClaude,
 		ArtifactsDir: followDir,
 	}
@@ -334,7 +334,7 @@ func TestEstAPISpendAvoidedAndPricing(t *testing.T) {
 			RunID:             "sub-claude",
 			Status:            "completed",
 			CreatedAt:         now,
-			Canonical:         "claude-opus-5.5", // $4 in / $0.40 cached / $20 out
+			Canonical:         "claude-opus-5.6", // $4 in / $0.20 cached / $20 out
 			Family:            FamilyAnthropic,
 			Backend:           BackendClaude,
 			AuthModeRequested: AuthModeSubscription,
@@ -342,8 +342,24 @@ func TestEstAPISpendAvoidedAndPricing(t *testing.T) {
 			OK:                true,
 			Usage: UsageSummary{
 				InputTokens:  500_000,   // $2.00
-				CachedTokens: 1_000_000, // $0.40
-				OutputTokens: 100_000,   // $2.00 -> total $4.40
+				CachedTokens: 1_000_000, // $0.20
+				OutputTokens: 100_000,   // $2.00 -> total $4.20
+			},
+		},
+		{
+			RunID:             "sub-claude-sonnet",
+			Status:            "completed",
+			CreatedAt:         now,
+			Canonical:         "claude-sonnet-5.6", // $2 in / $0.10 cached / $10 out
+			Family:            FamilyAnthropic,
+			Backend:           BackendClaude,
+			AuthModeRequested: AuthModeSubscription,
+			AuthSourceUsed:    AuthSourceSubscription,
+			OK:                true,
+			Usage: UsageSummary{
+				InputTokens:  50_000,    // $0.10
+				CachedTokens: 1_000_000, // $0.10 -> total $0.20 (brings Claude subtotal back to $4.40)
+				OutputTokens: 0,
 			},
 		},
 		{
