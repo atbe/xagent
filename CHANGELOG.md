@@ -2,6 +2,12 @@
 
 All notable changes to `xagent` are documented here.
 
+## v0.4.3
+
+- **Explicit non-conservation delegation policy in MCP, CLI, and model roster**:
+  - Added top-level MCP `initialize` `instructions` and tightened `delegate_run`, `delegate_fanout`, and `delegate_models` tool descriptions so connected agents select models strictly by best fit for the job or explicit user instruction, never to conserve quota, usage limits, or resources, and handle small direct edits directly instead of shelling out.
+  - Reframed `PreferredModels` guidance (`BestFor`/`AvoidWhen`), CLI help, `README.md`, and `docs/mcp-setup.md` around task capability and latency trade-offs rather than quota/cost conservation.
+
 ## v0.4.2
 
 - **Claude Opus 5.6 and Claude Sonnet 5.6**:

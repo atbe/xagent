@@ -763,11 +763,20 @@ func TestMCPServerAndPersistence(t *testing.T) {
 		}
 		byID[canonicalRPCID(env.ID)] = l
 	}
-	if !strings.Contains(byID["2"], `"auth_mode"`) || !strings.Contains(byID["2"], `"allowed_tools"`) || !strings.Contains(byID["2"], `"strict_mcp"`) {
-		t.Fatalf("expected auth_mode/allowed_tools/strict_mcp in tools/list: %s", byID["2"])
+	if !strings.Contains(byID["1"], `"instructions"`) || !strings.Contains(byID["1"], "conserve quota") {
+		t.Fatalf("expected delegation policy instructions in initialize response: %s", byID["1"])
+	}
+	if !strings.Contains(byID["2"], `"auth_mode"`) || !strings.Contains(byID["2"], `"allowed_tools"`) || !strings.Contains(byID["2"], `"strict_mcp"`) || !strings.Contains(byID["2"], "conserve quota") {
+		t.Fatalf("expected auth_mode/allowed_tools/strict_mcp/delegation policy in tools/list: %s", byID["2"])
 	}
 	if !strings.Contains(byID["3"], "claude-opus-5.6") || !strings.Contains(byID["3"], "claude-sonnet-5.6") || !strings.Contains(byID["4"], "run-test-001") || !strings.Contains(byID["5"], "mcp_hosts") {
 		t.Fatalf("unexpected MCP responses: 3=%s | 4=%s | 5=%s", byID["3"], byID["4"], byID["5"])
+	}
+	for _, m := range PreferredModels {
+		lower := strings.ToLower(m.BestFor + " " + m.AvoidWhen)
+		if strings.Contains(lower, "drains quota") || strings.Contains(lower, "pricier") || strings.Contains(lower, "ultra-cheap") {
+			t.Fatalf("model %s still contains quota/cost conservation framing: best_for=%q avoid_when=%q", m.Canonical, m.BestFor, m.AvoidWhen)
+		}
 	}
 }
 
