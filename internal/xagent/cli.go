@@ -82,6 +82,9 @@ func printHelp() {
 Default auth mode: subscription (strips conflicting API keys from child processes to prevent accidental API billing).
 Use --auth api-key or --auth auto (subscription-first) when you want API key billing.
 
+Delegation policy: always choose the best model for the job or the model the user asked for.
+Never delegate, offload, or downgrade models to conserve quota, usage limits, or resources; do small direct edits yourself.
+
 Default model roster (tier: flagship / balanced [default] / simple; effort capped at high):
   Anthropic (claude):  claude-fable-5.2 (flagship) | claude-opus-5.6 / claude-sonnet-5.6 (balanced) | claude-haiku-5.5 (simple)
   OpenAI (codex):      gpt-6.3-astra (flagship)    | gpt-6.2-sol (balanced)                         | gpt-6-luna (simple)

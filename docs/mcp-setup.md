@@ -91,9 +91,10 @@ Because OpenCode can drive models from any family, pass `caller_family` (`"anthr
 Add this to your global `CLAUDE.md`, `AGENTS.md`, or OpenCode instructions so your primary agent knows when and how to call `xagent`:
 
 ```markdown
-- Use `xagent` (`delegate_run`, `delegate_fanout`, `delegate_resume`) when asked for a second opinion, adversarial review, or cross-model delegation.
+- Use `xagent` (`delegate_run`, `delegate_fanout`, `delegate_resume`) when another model is better suited for the job (second opinion, adversarial review, UI/design, specialized reasoning) or when explicitly instructed by the user.
+- Never delegate, offload, or downgrade models to conserve quota, usage limits, or resources, and handle small direct edits yourself instead of shelling out.
 - Never delegate back into your own model family when seeking an independent review.
-- Pick the right tier: `simple` for scoped retrieval, `balanced` for reviews/coding, `flagship` for deep architectural or security audits.
+- Pick the tier by task fit (`simple` for fast scoped retrieval, `balanced` for reviews/coding, `flagship` for deep architectural or security audits).
 - Cap reasoning effort at `high` (never `xhigh`, `max`, or `ultra`).
 - Default to `mode: "read"`. For edits, use `mode: "write"` with `worktree: true` and inspect `git_diff_stat` plus tests before merging.
 ```

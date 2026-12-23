@@ -25,7 +25,7 @@ Asking the same model family to review its own code is like grading your own exa
 
 When you bring in a different model family, something fun happens:
 - **Real adversarial reviews**: A Claude diff reviewed by GPT-6.3 and Gemini 4 catches race conditions, silent edge cases, and questionable assumptions that a self-review happily waves through.
-- **Play to each model's strengths**: Keep your favorite daily driver as your main orchestrator, send narrow retrieval chores to a fast `simple` model, and call in a `flagship` sibling from another lab when you hit a gnarly systems or security trade-off.
+- **Play to each model's strengths**: Keep your favorite daily driver as your main orchestrator, delegate to another model when it is genuinely better suited for the job (e.g., cross-family adversarial review, UI/design, or deep systems/security audits) or when the user asks for it, and never offload work just to conserve quota or usage limits.
 - **Use what you already pay for**: Many developers already have Claude, ChatGPT/Codex, and Antigravity subscriptions logged in on the same laptop. `xagent` wires them together over MCP in 30 seconds without asking you to mint and fund three separate API keys.
 
 ### What it looks like in practice
@@ -216,9 +216,10 @@ Because OpenCode can run models from any family, pass `caller_family` (`"anthrop
 Drop this short snippet into your global `CLAUDE.md`, `AGENTS.md`, or OpenCode instructions:
 
 ```markdown
-- When asked for a second opinion, adversarial review, or cross-model delegation, use the `xagent` MCP tools (`delegate_run`, `delegate_fanout`, `delegate_resume`) or the `xagent` CLI.
+- When a task genuinely benefits from another model's strengths (second opinion, adversarial review, UI/design, specialized reasoning) or the user explicitly asks for one, use the `xagent` MCP tools (`delegate_run`, `delegate_fanout`, `delegate_resume`) or the `xagent` CLI.
+- Always pick the best model for the job or the model the user requested. Never delegate, offload, or downgrade models to conserve quota, usage limits, or resources, and perform small direct edits yourself instead of shelling out.
 - Never delegate back into your own model family when seeking an alternative perspective.
-- Match tier to task complexity (`simple` for scoped retrieval, `balanced` for reviews/coding, `flagship` for deep architectural or security audits).
+- Match tier to task fit and latency/reasoning needs (`simple` for fast scoped retrieval, `balanced` for everyday reviews/coding, `flagship` for deep architectural or security audits).
 - Keep reasoning effort capped at `high` (never `xhigh`, `max`, or `ultra`).
 - Use `mode: "read"` by default; use `mode: "write"` with `worktree: true` for isolated edits and verify `git_diff_stat` plus tests before merging.
 ```
@@ -249,17 +250,17 @@ Every `xagent run --json` and `delegate_run` response reports `auth_mode_request
 
 ---
 
-## Model Tiers & Cost Intuition
+## Model Tiers & Capabilities
 
-Match the model tier to the problem instead of throwing a flagship model at a grep task. Run `xagent models` anytime to see the full roster.
+Choose the best model for the job or the model the user explicitly requested. Never delegate or offload to conserve quota, usage limits, or resources. Run `xagent models` anytime to see the full roster.
 
 | Tier | Anthropic (`claude`) | OpenAI (`codex`) | Google (`agy`) | Reach for this when... |
 | --- | --- | --- | --- | --- |
-| **`flagship`** | `claude-fable-5.2` ($8 / $40) | `gpt-6.3-astra` (~$8 / $40) | `gemini-4-carbon` ($4 / $20) | Hard architectural trade-offs, adversarial security audits, tricky concurrency or math |
-| **`balanced`** *(default)* | `claude-opus-5.6` ($4 / $20), `claude-sonnet-5.6` ($2 / $10, `--model sonnet`) | `gpt-6.2-sol` (~$2 / $10) | `gemini-4-neon` ($3 / $15) | Everyday PR reviews, multi-file refactors, default cross-family second opinions (`sonnet` for fast half-price Claude loops) |
-| **`simple`** | `claude-haiku-5.5` ($0.10 / $0.50) | `gpt-6-luna` (~$0.10-$0.20 / $0.50-$0.75) | `gemini-4-hydrogen` ($1.50 / $7.50) | Fast scoped retrieval, symbol inventories, log/diff extraction, narrow edits |
+| **`flagship`** | `claude-fable-5.2` ($8 / $40) | `gpt-6.3-astra` (~$8 / $40) | `gemini-4-carbon` ($4 / $20) | Hard architectural trade-offs, adversarial security audits, UI/visual design reviews (`gpt-6.3-astra`), tricky concurrency or math |
+| **`balanced`** *(default)* | `claude-opus-5.6` ($4 / $20), `claude-sonnet-5.6` ($2 / $10, `--model sonnet`) | `gpt-6.2-sol` (~$2 / $10) | `gemini-4-neon` ($3 / $15) | Everyday PR reviews, multi-file refactors, default cross-family second opinions (`sonnet` for fast iterative Claude loops) |
+| **`simple`** | `claude-haiku-5.5` ($0.10 / $0.50) | `gpt-6-luna` (~$0.10-$0.20 / $0.50-$0.75) | `gemini-4-hydrogen` ($1.50 / $7.50) | Fast scoped retrieval, symbol inventories, log/diff extraction |
 
-*Indicative USD per 1M input / output tokens for relative cost intuition. Reasoning effort defaults to and caps at **`high`** across all families (`xhigh`/`max`/`ultra` clamp to `high`). Customize models in `~/.config/xagent/config.json`.*
+*Indicative API pricing (USD per 1M input / output tokens) is listed for reference only (used by `xagent stats` to estimate API spend avoided under subscription mode), not as a reason to downgrade or offload. Reasoning effort defaults to and caps at **`high`** across all families (`xhigh`/`max`/`ultra` clamp to `high`). Customize models in `~/.config/xagent/config.json`.*
 
 ---
 

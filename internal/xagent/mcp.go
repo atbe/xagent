@@ -40,6 +40,10 @@ type mcpToolDef struct {
 	Annotations map[string]any `json:"annotations,omitempty"`
 }
 
+// MCPServerInstructions is returned during MCP initialize so every connected host
+// receives explicit delegation policy guidance before invoking any delegate_* tool.
+const MCPServerInstructions = "Delegate only when another model is genuinely better suited for the job (e.g., cross-family adversarial review, specialized reasoning, or UI/design) or when explicitly instructed by the user. Never delegate, offload, or downgrade models to conserve quota, usage limits, or resources. Execute small direct edits yourself instead of shelling out to another model."
+
 func mcpTools() []mcpToolDef {
 	readOnlyAnn := map[string]any{"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
 	delegateAnn := map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true}
@@ -59,20 +63,20 @@ func mcpTools() []mcpToolDef {
 		},
 		{
 			Name:        "delegate_models",
-			Description: "List the 3x3 cross-family model roster (flagship, balanced, simple) across Anthropic, OpenAI, and Google with pricing and routing guidance.",
+			Description: "List the cross-family model roster (flagship, balanced, simple) across Anthropic, OpenAI, and Google with capabilities and routing guidance. Select models by best fit for the job or explicit user instruction, never quota or resource conservation.",
 			InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
 			Annotations: readOnlyAnn,
 		},
 		{
 			Name:        "delegate_run",
-			Description: "Delegate a task to a specific model or an alternative model family ('alt') using logged-in claude/codex/agy subscriptions (default) or API keys, with automatic self-healing retries and intra-family fallback.",
+			Description: "Delegate a task to a specific model or an alternative model family ('alt') using logged-in claude/codex/agy subscriptions (default) or API keys, with automatic self-healing retries and intra-family fallback. Choose models strictly by best fit for the job or explicit user instructions; never delegate or offload to conserve quota, usage limits, or resources, and perform small direct edits yourself.",
 			Annotations: delegateAnn,
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"model":            map[string]any{"type": "string", "description": "Model name/alias (flagship: claude-fable-5.2, gpt-6.3-astra, gemini-4-carbon; balanced: claude-opus-5.6, claude-sonnet-5.6 [fast], gpt-6.2-sol, gemini-4-neon; simple: claude-haiku-5.5, gpt-6-luna, gemini-4-hydrogen) or 'alt'."},
 					"caller_family":    map[string]any{"type": "string", "description": "Your own model family to exclude when model='alt' (anthropic, openai, google)."},
-					"tier":             map[string]any{"type": "string", "description": "Tier when model='alt': simple (ultra-cheap workhorse), balanced (default daily driver), or flagship (hardest reasoning)."},
+					"tier":             map[string]any{"type": "string", "description": "Tier when model='alt': simple (fast narrow retrieval/extraction), balanced (default daily coding/review), or flagship (hardest reasoning/audits). Choose strictly by task fit or user instruction, never quota conservation."},
 					"effort":           map[string]any{"type": "string", "description": "Reasoning effort: low, medium, or high (default and max cap: high; never xhigh/max/ultra)."},
 					"mode":             map[string]any{"type": "string", "description": "read (default, read-only) or write."},
 					"auth_mode":        map[string]any{"type": "string", "description": "Authentication mode: subscription (default, strips conflicting API keys), api-key, or auto (subscription-first)."},
@@ -91,7 +95,7 @@ func mcpTools() []mcpToolDef {
 		},
 		{
 			Name:        "delegate_fanout",
-			Description: "Delegate the same prompt in parallel across multiple alternative model families.",
+			Description: "Delegate the same prompt in parallel across multiple alternative model families when independent perspectives or explicit user instructions warrant it. Never offload or fan out to conserve quota, usage limits, or resources.",
 			Annotations: delegateAnn,
 			InputSchema: map[string]any{
 				"type": "object",
@@ -99,7 +103,7 @@ func mcpTools() []mcpToolDef {
 					"models":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Explicit model list. Omit or set alt_all=true to run across all alternative families."},
 					"alt_all":          map[string]any{"type": "boolean", "description": "Run across one model per alternative family (excluding caller_family)."},
 					"caller_family":    map[string]any{"type": "string", "description": "Your own model family to exclude (anthropic, openai, google)."},
-					"tier":             map[string]any{"type": "string", "description": "simple (ultra-cheap workhorse), balanced (default), or flagship (hardest problems)."},
+					"tier":             map[string]any{"type": "string", "description": "simple (fast narrow retrieval/extraction), balanced (default), or flagship (hardest problems). Choose strictly by task fit or user instruction, never quota conservation."},
 					"effort":           map[string]any{"type": "string", "description": "Reasoning effort override (capped at high)."},
 					"mode":             map[string]any{"type": "string", "description": "read (default) or write."},
 					"auth_mode":        map[string]any{"type": "string", "description": "Authentication mode: subscription (default), api-key, or auto."},
@@ -302,6 +306,7 @@ func handleMCPRequest(ctx context.Context, home string, req rpcRequest) rpcRespo
 				"protocolVersion": "2024-11-05",
 				"capabilities":    map[string]any{"tools": map[string]any{}},
 				"serverInfo":      map[string]any{"name": "xagent", "version": ver},
+				"instructions":    MCPServerInstructions,
 			},
 		}
 	case "ping":

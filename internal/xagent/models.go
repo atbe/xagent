@@ -79,7 +79,7 @@ var PreferredModels = []ModelSpec{
 		CachedPricePer1M: 0.80,
 		OutputPricePer1M: 40.0,
 		BestFor:          "Hardest architecture, deep math/finance/science, ambiguous long-horizon reasoning",
-		AvoidWhen:        "Routine edits, retrieval, or high-volume tasks (drains quota fastest)",
+		AvoidWhen:        "Routine edits, quick retrieval, or narrow tasks where latency matters more than deep reasoning",
 	},
 	{
 		Canonical:        "claude-opus-5.6",
@@ -116,8 +116,8 @@ var PreferredModels = []ModelSpec{
 		InputPricePer1M:  2.0,
 		CachedPricePer1M: 0.10,
 		OutputPricePer1M: 10.0,
-		BestFor:          "Fast, cost-effective daily Claude coding, PR reviews, iterative test-fix loops (half the cost of Opus 5.6)",
-		AvoidWhen:        "Deepest architectural proofs (use Opus 5.6 or Fable 5.2) or ultra-cheap bulk retrieval (use Haiku 5.5)",
+		BestFor:          "Fast daily Claude coding, PR reviews, iterative test-fix loops",
+		AvoidWhen:        "Deepest architectural proofs (use Opus 5.6 or Fable 5.2) or narrow bulk retrieval (use Haiku 5.5)",
 	},
 	{
 		Canonical:        "claude-haiku-5.5",
@@ -133,7 +133,7 @@ var PreferredModels = []ModelSpec{
 		InputPricePer1M:  0.10,
 		CachedPricePer1M: 0.01,
 		OutputPricePer1M: 0.50,
-		BestFor:          "Ultra-cheap retrieval, extraction, log parsing, classification, tightly scoped edits",
+		BestFor:          "Fast retrieval, extraction, log parsing, classification, tightly scoped tasks",
 		AvoidWhen:        "Open-ended architecture, subtle concurrency bugs, or >100k prompt cliffs",
 	},
 
@@ -152,8 +152,8 @@ var PreferredModels = []ModelSpec{
 		InputPricePer1M:  8.0,
 		CachedPricePer1M: 0.80,
 		OutputPricePer1M: 40.0,
-		BestFor:          "Hardest coding, security audits, complex multi-source debugging and system design",
-		AvoidWhen:        "Simple lookups or routine edits (4x pricier than Sol; can over-verify)",
+		BestFor:          "Hardest coding, security audits, UI/visual design reviews, complex multi-source debugging and system design",
+		AvoidWhen:        "Simple lookups or narrow single-file tasks where Sol is faster and avoids over-verification",
 	},
 	{
 		Canonical:        "gpt-6.2-sol",
@@ -169,7 +169,7 @@ var PreferredModels = []ModelSpec{
 		InputPricePer1M:  2.0,
 		CachedPricePer1M: 0.20,
 		OutputPricePer1M: 10.0,
-		BestFor:          "Fast, cost-effective daily Codex coding, PR reviews, iterative test-fix loops",
+		BestFor:          "Fast daily Codex coding, PR reviews, iterative test-fix loops",
 		AvoidWhen:        "Deepest adversarial security/math proofs (use Astra) or bulk retrieval (use Luna)",
 	},
 	{
@@ -186,7 +186,7 @@ var PreferredModels = []ModelSpec{
 		InputPricePer1M:  0.15,
 		CachedPricePer1M: 0.015,
 		OutputPricePer1M: 0.625,
-		BestFor:          "Ultra-cheap bulk extraction, structured retrieval, narrow well-specified tasks",
+		BestFor:          "Fast bulk extraction, structured retrieval, narrow well-specified tasks",
 		AvoidWhen:        "Multi-file architectural reasoning or ambiguous requirements",
 	},
 
@@ -207,7 +207,7 @@ var PreferredModels = []ModelSpec{
 		CachedPricePer1M: 0.40,
 		OutputPricePer1M: 20.0,
 		BestFor:          "Long-horizon accuracy, lowest hallucination, deep scientific/architectural audits",
-		AvoidWhen:        "Quick iterative tasks (slowest in Gemini 4; Neon high is faster and cheaper)",
+		AvoidWhen:        "Quick iterative tasks (slowest in Gemini 4; Neon high is faster for everyday work)",
 	},
 	{
 		Canonical:        "gemini-4-neon",
@@ -225,7 +225,7 @@ var PreferredModels = []ModelSpec{
 		CachedPricePer1M: 0.30,
 		OutputPricePer1M: 15.0,
 		BestFor:          "Sweet-spot codebase exploration, security hunting, multi-file refactors (capped at high, never xhigh)",
-		AvoidWhen:        "Trivial extraction/retrieval where Hydrogen is faster and half the price",
+		AvoidWhen:        "Trivial extraction/retrieval where Hydrogen is faster",
 	},
 	{
 		Canonical:        "gemini-4-hydrogen",
